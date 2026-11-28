@@ -1,14 +1,14 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
 import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadBenefitsGuideFile, useDownloadBenefitsGuidePdf, useDeleteBenefitsGuide, usePreviewBenefitsGuideFile, useHandleChatPanel, useHandleGuideList, useHandleGuideSection, useHandleConfirmButton, useAnnounceReadErrors, useGuideAnswers, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, ZONES, INTAKE_FIELDS, GUIDE_ORDER_OPTIONS, ROLE_LABELS, clientName, filterGuides, formatTimestamp, countsSummary, groupByTopic, profileSummary } from "./utils"
+import { useDownloadBenefitsGuideFile, useDownloadBenefitsGuidePdf, useDeleteBenefitsGuide, usePreviewBenefitsGuideFile, useHandleChatPanel, useHandleGuideList, useHandleGuideSection, useHandleConfirmButton, useAnnounceReadErrors, useAnnounceReadDone, useGuideAnswers, announceReading } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, LEAVE_IT_OUT, isHeld, ZONES, INTAKE_FIELDS, CONTACT_FIELDS, CONTACT_PARTS, contactPartError, formatPhone, PLAN_YEAR_OTHER, planYearOptions, intakeCounts, calendarPlanYear, outsidePlanYear, openEnrollmentInvalid, dayAfter, GUIDE_ORDER_OPTIONS, ROLE_LABELS, clientName, filterGuides, formatTimestamp, countsSummary, groupByTopic, profileSummary } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
 
 // Types
 import type * as AppTypes from "@context/App/types"
 import type { BenefitsGuideChat, BenefitsFiles, StagedFile, FocusSignal } from "./hooks"
-import type { ZoneConfig, IntakeField, IntakeDraft } from "./utils"
+import type { ZoneConfig, IntakeField, IntakeKeyName, FieldSource } from "./utils"
 
 // Components
 import ChatHeader from "@components/team/utils/ChatHeader"
@@ -36,6 +36,7 @@ export const ChatPanel = ({ chat, staged }: ChatPanelProps) => {
   const { messagesRef, send, startDraft, canDraft, draft, setDraft } = useHandleChatPanel(chat, staged)
   useHandleChatScrolling(messagesRef, chat.messages, chat.isPending)
   useAnnounceReadErrors(staged.files, chat.announce)
+  useAnnounceReadDone(staged, chat.announce)
 
   const addFiles = (role: AppTypes.BenefitsGuideRole) => (files: File[], rejected: string[]) => {
     const names = staged.addFiles(role, files, rejected)
@@ -61,9 +62,7 @@ export const ChatPanel = ({ chat, staged }: ChatPanelProps) => {
           ))}
         </div>
 
-        <IntakeForm
-          intake={staged.intake}
-          onChange={staged.setIntakeField} />
+        <IntakeForm staged={staged} />
 
         <div
           ref={messagesRef}
@@ -113,6 +112,7 @@ type DraftButtonProps = {
 const draftButtonState = (staged: BenefitsFiles) => {
   if(staged.busy) return { label: "Reading files…", title: "Waiting for the files to finish reading" }
   if(!staged.hasCarrier) return { label: "Draft", title: "Add at least one carrier document first" }
+  if(staged.intakeInvalid) return { label: "Draft", title: "Fix the plan details marked in amber first" }
   return { label: "Draft", title: "Read everything and list the questions to answer before building" }
 }
 
@@ -201,6 +201,7 @@ const FileChip = ({ file, onRemove }: FileChipProps) => {
         </button>
       </div>
       <ChipProfile profile={file.profile} />
+      <ChipNote note={file.note} />
     </li>
   )
 }
@@ -210,6 +211,14 @@ const ChipStatus = ({ file }: { file: StagedFile }) => {
   if(file.status === "error") return <span>!</span>
 
   return <span className="loading loading-spinner loading-xs text-base-content/90" />
+}
+
+const ChipNote = ({ note }: { note?: string }) => {
+  if(!note) return null
+
+  return (
+    <span className="truncate pl-5 text-xs text-base-content/60">{note}</span>
+  )
 }
 
 const ChipProfile = ({ profile }: { profile?: StagedFile["profile"] }) => {
@@ -224,102 +233,181 @@ const ChipProfile = ({ profile }: { profile?: StagedFile["profile"] }) => {
 }
 
 type IntakeFormProps = {
-  intake: IntakeDraft
-  onChange: (key: keyof IntakeDraft, value: string | boolean) => void
+  staged: BenefitsFiles
 }
 
-// Every field is optional: anything left blank becomes a question on the draft
-const IntakeForm = ({ intake, onChange }: IntakeFormProps) => {
-  const [showMore, setShowMore] = useState(false)
-  const primary = INTAKE_FIELDS.filter((field) => field.primary)
-  const more = INTAKE_FIELDS.filter((field) => !field.primary)
+// Collapsed to a one-line summary: the files fill most of it as they're read, so the drop zones stay the
+// main thing on the page. Every field is optional; anything still missing comes back as a question
+const IntakeForm = ({ staged }: IntakeFormProps) => {
+  const [open, setOpen] = useState(false)
+  const { values } = staged.intake
 
   return (
-    <div className="flex flex-col gap-2 rounded-box border border-base-300 p-3">
-      <div className="flex flex-col">
-        <span className="text-sm font-semibold">Plan details (optional)</span>
-        <span className="text-xs text-base-content/60">Anything left blank comes back as a question on the draft.</span>
+    <div className="flex flex-col gap-3 rounded-box border border-base-300 p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="text-sm font-semibold">Plan details</span>
+        <IntakeSummary staged={staged} />
+        <IntakeIssues visible={staged.intakeInvalid || outsidePlanYear(values)} />
+        <div className="ml-auto flex items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={staged.intake.include_notices}
+              onChange={(e) => staged.setIncludeNotices(e.target.checked)}
+              className="checkbox checkbox-sm" />
+            Include required notices
+          </label>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((prev) => !prev)}
+            className="btn btn-ghost btn-xs hover:bg-secondary hover:text-white">
+              {open ? "Hide details ▴" : "Review details ▾"}
+          </button>
+        </div>
       </div>
-      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-        {primary.map((field) => (
-          <IntakeInput
-            key={field.key}
-            field={field}
-            value={intake[field.key as keyof IntakeDraft]}
-            onChange={(value) => onChange(field.key as keyof IntakeDraft, value)} />
-        ))}
-      </div>
-      <button
-        type="button"
-        aria-expanded={showMore}
-        onClick={() => setShowMore((open) => !open)}
-        className="btn btn-ghost btn-xs self-start hover:bg-secondary hover:text-white">
-          {showMore ? "Fewer details ▴" : "More details ▾"}
-      </button>
-      <MoreDetails
-        visible={showMore}
-        fields={more}
-        intake={intake}
-        onChange={onChange} />
+      <IntakeFields
+        visible={open}
+        staged={staged} />
     </div>
   )
 }
 
-type MoreDetailsProps = IntakeFormProps & {
-  visible: boolean
-  fields: IntakeField[]
+// "9 of 15 filled · 7 from your files", or that the files are still being read
+const IntakeSummary = ({ staged }: IntakeFormProps) => {
+  const { filled, total, fromFiles } = intakeCounts(staged.intake.values, staged.sources)
+
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-base-content/60">
+      <span>
+        {filled} of {total} filled
+        {fromFiles > 0 && <> · <span className="font-semibold text-primary">{fromFiles} from your files</span></>}
+      </span>
+      {staged.reading > 0 && (
+        <>
+          <span className="loading loading-spinner loading-xs" />
+          reading {staged.reading} {staged.reading === 1 ? "file" : "files"}…
+        </>
+      )}
+    </span>
+  )
 }
 
-const MoreDetails = ({ visible, fields, intake, onChange }: MoreDetailsProps) => {
+const IntakeIssues = ({ visible }: { visible: boolean }) => {
   if(!visible) return null
 
   return (
-    <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-      {fields.map((field) => (
-        <IntakeInput
-          key={field.key}
-          field={field}
-          value={intake[field.key as keyof IntakeDraft]}
-          onChange={(value) => onChange(field.key as keyof IntakeDraft, value)} />
-      ))}
-      <label className="flex cursor-pointer items-center gap-2 self-end py-1 text-sm">
-        <input
-          type="checkbox"
-          checked={intake.include_notices}
-          onChange={(e) => onChange("include_notices", e.target.checked)}
-          className="checkbox checkbox-sm" />
-        Include required notices
-      </label>
-    </div>
+    <span className="text-xs font-medium text-warning">Some details need a look</span>
+  )
+}
+
+const IntakeFields = ({ visible, staged }: { visible: boolean, staged: BenefitsFiles }) => {
+  if(!visible) return null
+
+  return (
+    <>
+      <span className="text-xs text-base-content/60">
+        Filled from your files where they say; check anything marked, and change whatever's wrong. Anything left blank comes back as a question.
+      </span>
+      <div className="grid gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        {INTAKE_FIELDS.map((field) => (
+          <IntakeInput
+            key={field.key}
+            field={field}
+            staged={staged} />
+        ))}
+      </div>
+    </>
   )
 }
 
 type IntakeInputProps = {
   field: IntakeField
-  value: string | boolean | undefined
-  onChange: (value: string) => void
+  staged: BenefitsFiles
 }
 
-const IntakeInput = ({ field, value, onChange }: IntakeInputProps) => {
-  const text = typeof value === "string" ? value : ""
-  const wide = field.kind === "textarea" ? "sm:col-span-2 lg:col-span-3" : ""
+const IntakeInput = ({ field, staged }: IntakeInputProps) => {
+  const wide = field.kind === "textarea" || field.kind === "contact" ? "sm:col-span-2 lg:col-span-3" : ""
+  const inputId = `benefits-intake-${ field.key }`
 
   return (
-    <label className={`flex flex-col gap-1 ${ wide }`}>
-      <span className="text-xs font-medium text-base-content/70">{field.label}</span>
+    <div className={`flex flex-col gap-1 ${ wide }`}>
+      <label htmlFor={inputId} className="text-xs font-medium text-base-content/70">{field.label}</label>
       <IntakeControl
+        id={inputId}
         field={field}
-        value={text}
-        onChange={onChange} />
-    </label>
+        staged={staged} />
+      <SourceNote source={staged.sources[field.key]} />
+      <DateRangeError visible={field.kind === "daterange" && openEnrollmentInvalid(staged.intake.values)} />
+      <PlanYearWarning
+        visible={field.key === "effective_date" && outsidePlanYear(staged.intake.values)}
+        year={calendarPlanYear(staged.intake.values)} />
+    </div>
   )
 }
 
-const IntakeControl = ({ field, value, onChange }: { field: IntakeField, value: string, onChange: (value: string) => void }) => {
+const inputClass = "input input-bordered input-sm w-full placeholder:italic"
+
+const IntakeControl = ({ id, field, staged }: { id: string, field: IntakeField, staged: BenefitsFiles }) => {
+  const { values } = staged.intake
+  // Contact fields keep their value in three parts (handled in ContactInputs), never under their own key
+  const key = field.key as IntakeKeyName
+  const value = values[key] ?? ""
+  const set = (next: string) => staged.setIntakeValue(key, next)
+
+  if(field.kind === "contact") return (
+    <ContactInputs
+      id={id}
+      field={field.key as ContactFieldKey}
+      label={field.label}
+      staged={staged} />
+  )
+
+  if(field.kind === "daterange") return (
+    <div className="flex items-center gap-1.5">
+      <input
+        id={id}
+        type="date"
+        aria-label="Open enrollment starts"
+        value={values.oe_start ?? ""}
+        aria-invalid={openEnrollmentInvalid(values) || undefined}
+        onChange={(e) => staged.setIntakeValue("oe_start", e.target.value)}
+        className={inputClass} />
+      <span aria-hidden className="text-base-content/50">–</span>
+      <input
+        type="date"
+        aria-label="Open enrollment ends"
+        value={values.oe_end ?? ""}
+        min={values.oe_start ? dayAfter(values.oe_start) : undefined}
+        aria-invalid={openEnrollmentInvalid(values) || undefined}
+        onChange={(e) => staged.setIntakeValue("oe_end", e.target.value)}
+        className={`${ inputClass } ${ openEnrollmentInvalid(values) ? "border-2 border-warning" : "" }`} />
+    </div>
+  )
+
+  if(field.kind === "planyear") return (
+    <div className="flex flex-col gap-1.5">
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => staged.setPlanYear(e.target.value)}
+        className="select select-bordered select-sm w-full">
+          {planYearOptions().map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+      </select>
+      <PlanYearOther
+        visible={value === PLAN_YEAR_OTHER}
+        value={values.plan_year_other ?? ""}
+        onChange={(next) => staged.setIntakeValue("plan_year_other", next)} />
+    </div>
+  )
+
   if(field.kind === "select") return (
     <select
+      id={id}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => set(e.target.value)}
       className="select select-bordered select-sm w-full">
         {field.options?.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
@@ -329,21 +417,150 @@ const IntakeControl = ({ field, value, onChange }: { field: IntakeField, value: 
 
   if(field.kind === "textarea") return (
     <textarea
+      id={id}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => set(e.target.value)}
       rows={3}
       placeholder={field.placeholder}
       className="textarea textarea-bordered w-full text-sm placeholder:italic" />
   )
 
+  // No min/max: any date is allowed, and one outside a calendar plan year only gets the amber note
+  if(field.kind === "date") return (
+    <input
+      id={id}
+      type="date"
+      value={value}
+      onChange={(e) => set(e.target.value)}
+      className={inputClass} />
+  )
+
   return (
     <input
+      id={id}
       type={field.kind === "number" ? "number" : "text"}
       min={field.kind === "number" ? 1 : undefined}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => set(e.target.value)}
       placeholder={field.placeholder}
-      className="input input-bordered input-sm w-full placeholder:italic" />
+      className={inputClass} />
+  )
+}
+
+type ContactFieldKey = typeof CONTACT_FIELDS[number]
+
+const CONTACT_INPUTS: { part: typeof CONTACT_PARTS[number], type: string, placeholder: string, autoComplete: string }[] = [
+  { part: "name", type: "text", placeholder: "Name or department", autoComplete: "off" },
+  { part: "phone", type: "tel", placeholder: "Phone", autoComplete: "off" },
+  { part: "email", type: "email", placeholder: "Email", autoComplete: "off" },
+]
+
+type ContactInputsProps = {
+  id: string
+  field: ContactFieldKey
+  label: string
+  staged: BenefitsFiles
+}
+
+// Name, phone and email side by side; all optional. A bad phone or email holds up Draft; its amber border
+// and message show (:user-invalid) once the box has been left, not while it's being typed in
+const ContactInputs = ({ id, field, label, staged }: ContactInputsProps) => (
+  <div className="grid items-start gap-1.5 sm:grid-cols-3">
+    {CONTACT_INPUTS.map(({ part, type, placeholder, autoComplete }) => {
+      const key = `${ field }_${ part }` as const
+      const value = staged.intake.values[key] ?? ""
+      const error = contactPartError(part, value)
+      // :user-invalid only fires after someone edits the box, so a bad value the files filled is marked up front
+      const filledBad = !!error && !(key in staged.typed)
+
+      return (
+        <div key={part} className="flex flex-col">
+          <input
+            ref={(el) => el?.setCustomValidity(error ?? "")}
+            id={part === "name" ? id : undefined}
+            type={type}
+            aria-label={`${ label } ${ part }`}
+            autoComplete={autoComplete}
+            value={value}
+            onChange={(e) => staged.setIntakeValue(key, e.target.value)}
+            onBlur={part === "phone" ? () => staged.setIntakeValue(key, formatPhone(value)) : undefined}
+            placeholder={placeholder}
+            className={`${ inputClass } peer user-invalid:border-2 user-invalid:border-warning ${ filledBad ? "border-2 border-warning" : "" }`} />
+          <p className={`mt-1 text-xs text-warning peer-user-invalid:block ${ filledBad ? "block" : "hidden" }`}>{error}</p>
+        </div>
+      )
+    })}
+  </div>
+)
+
+type PlanYearOtherProps = {
+  visible: boolean
+  value: string
+  onChange: (value: string) => void
+}
+
+const PlanYearOther = ({ visible, value, onChange }: PlanYearOtherProps) => {
+  if(!visible) return null
+
+  return (
+    <input
+      type="text"
+      aria-label="Plan year (mid-year or other)"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder="e.g. 7/1/2026 – 6/30/2027"
+      className={inputClass} />
+  )
+}
+
+const DateRangeError = ({ visible }: { visible: boolean }) => {
+  if(!visible) return null
+
+  return (
+    <span role="alert" className="text-xs text-warning">The end date has to be after the start date.</span>
+  )
+}
+
+// Amber note under the effective date when it isn't in the chosen calendar plan year; doesn't block Draft
+const PlanYearWarning = ({ visible, year }: { visible: boolean, year: number | null }) => {
+  if(!visible) return null
+
+  return (
+    <span role="status" className="text-xs text-warning">Outside the {year} plan year — check this before drafting.</span>
+  )
+}
+
+// "from 2027 Renewal.pdf" under a value the files filled; values from last year's guide ask to be checked
+// (contacts, company ID and the like change year to year), and disagreeing files list the alternatives
+const SourceNote = ({ source }: { source?: FieldSource }) => {
+  if(!source) return null
+
+  const priorGuide = source.role === "prior_guide"
+
+  return (
+    <span className="flex flex-col pl-2 text-xs">
+      <span className={`truncate ${ priorGuide ? "text-warning" : "text-base-content/60" }`} title={source.filename}>
+        {priorGuide ?
+          "From last year's guide — check it" :
+          <><span className="italic">From</span> <span className="font-semibold text-primary">{source.filename}</span></>}
+      </span>
+      <FilesDisagree others={source.others} />
+    </span>
+  )
+}
+
+const FilesDisagree = ({ others }: { others: FieldSource["others"] }) => {
+  if(others.length === 0) return null
+
+  return (
+    <details className="text-base-content/60">
+      <summary className="cursor-pointer text-warning">Files disagree ({others.length + 1})</summary>
+      <ul className="mt-0.5 ml-4 list-disc">
+        {others.map((other, i) => (
+          <li key={i}><span className="font-medium text-base-content/80">{other.label}</span> in {other.filename}</li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
@@ -571,6 +788,10 @@ const GuideStatus = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
     </span>
   )
 
+  if(isHeld(guide)) return (
+    <span className="badge badge-soft badge-warning badge-sm rounded-sm">Needs answers</span>
+  )
+
   if(guide.status === "failed") return (
     <span className="badge badge-soft badge-error badge-sm rounded-sm">Failed</span>
   )
@@ -622,6 +843,13 @@ const RunningMsg = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
 const FailedMsg = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
   if(guide.status !== "failed") return null
 
+  if(isHeld(guide)) return (
+    <span className="text-sm text-warning">
+      {guide.error ?? "A few details still need an answer before the guide can be built."}
+      {guide.files ? " The last build is still below." : ""}
+    </span>
+  )
+
   const retry = guide.files ?
     "The last good build is still below; try building again." :
     guide.questions.length > 0 ? "Try building again." : "Try starting a new draft."
@@ -631,7 +859,7 @@ const FailedMsg = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
   )
 }
 
-// e.g. "14 questions · 5 open · 3 to confirm in the guide"
+// e.g. "14 questions · 5 open"
 const Counts = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
   const summary = countsSummary(guide)
   if(!summary) return null
@@ -767,7 +995,7 @@ const QuestionsPanel = ({ guide, isOwner, focused }: QuestionsPanelProps) => {
   if(!isOwner || (guide.questions.length === 0 && !readyToBuild)) return null
 
   // Open by default while it's waiting on answers, or when the chat just pointed at it
-  const defaultOpen = focused || (guide.stage === "draft" && guide.status === "done")
+  const defaultOpen = focused || readyToBuild || isHeld(guide)
 
   return (
     <details open={defaultOpen || undefined} className="rounded-box border border-base-300">
@@ -784,6 +1012,8 @@ const QuestionsForm = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
   const answers = useGuideAnswers(guide)
   const running = guide.status === "running"
   const locked = running || answers.isPending
+  // The backend won't build with anything unanswered; "Leave it out" counts as an answer
+  const unanswered = guide.questions.filter((q) => !answers.valueOf(q.id).trim()).length
 
   return (
     <div className="flex flex-col gap-5 border-t border-base-300 px-3 py-3">
@@ -797,7 +1027,8 @@ const QuestionsForm = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
               question={question}
               value={answers.valueOf(question.id)}
               disabled={locked}
-              onChange={(value) => answers.setAnswer(question.id, value)} />
+              onChange={(value) => answers.setAnswer(question.id, value)}
+              onLeaveOut={() => answers.setAnswer(question.id, LEAVE_IT_OUT)} />
           ))}
         </fieldset>
       ))}
@@ -806,6 +1037,7 @@ const QuestionsForm = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
 
       <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-end">
         <UnsavedMsg count={answers.changedCount} />
+        <UnansweredMsg count={unanswered} />
         <button
           type="button"
           disabled={locked || answers.changedCount === 0}
@@ -816,9 +1048,9 @@ const QuestionsForm = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
         </button>
         <button
           type="button"
-          disabled={locked}
+          disabled={locked || unanswered > 0}
           onClick={answers.build}
-          title={buildTitle(guide)}
+          title={buildTitle(guide, unanswered)}
           className="btn btn-accent btn-sm">
             {answers.isBuilding ? "Starting…" : guide.files ? "Rebuild" : "Build"}
         </button>
@@ -835,10 +1067,20 @@ const NothingOpenMsg = ({ visible }: { visible: boolean }) => {
   )
 }
 
-const buildTitle = (guide: AppTypes.BenefitsGuideEntry) => {
+const buildTitle = (guide: AppTypes.BenefitsGuideEntry, unanswered: number) => {
   if(guide.status === "running") return "Wait for the current run to finish"
-  if(guide.open_questions > 0) return "Build now; anything unanswered is flagged [CONFIRM] in yellow"
+  if(unanswered > 0) return `Answer all ${ guide.questions.length } questions to build — "Leave it out" is fine`
   return "Build the guide and the 2-page overview"
+}
+
+const UnansweredMsg = ({ count }: { count: number }) => {
+  if(count === 0) return null
+
+  return (
+    <span className="text-xs text-warning sm:mr-auto">
+      {count} {count === 1 ? "question still needs" : "questions still need"} an answer to build — "Leave it out" is fine
+    </span>
+  )
 }
 
 const UnsavedMsg = ({ count }: { count: number }) => {
@@ -856,10 +1098,12 @@ type QuestionItemProps = {
   value: string
   disabled: boolean
   onChange: (value: string) => void
+  onLeaveOut: () => void
 }
 
-const QuestionItem = ({ question, value, disabled, onChange }: QuestionItemProps) => {
-  const answered = !!question.answer?.trim()
+// The tick follows what's in the box, saved or not, so it matches what Build is waiting on
+const QuestionItem = ({ question, value, disabled, onChange, onLeaveOut }: QuestionItemProps) => {
+  const answered = !!value.trim()
   const inputId = `benefits-q-${ question.id }`
 
   return (
@@ -870,17 +1114,39 @@ const QuestionItem = ({ question, value, disabled, onChange }: QuestionItemProps
           {answered ? "✓" : ""}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <label htmlFor={inputId} className="max-w-prose text-sm leading-snug">{question.question}</label>
+        <div className="flex items-start gap-2">
+          <label htmlFor={inputId} className="max-w-prose flex-1 text-sm leading-snug">{question.question}</label>
+          <LeaveOutButton
+            visible={!answered}
+            disabled={disabled}
+            onClick={onLeaveOut} />
+        </div>
         <textarea
           id={inputId}
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
           rows={2}
-          placeholder="Leave blank to flag it [CONFIRM] in the guide"
+          placeholder="Your answer, or “leave it out”"
           className="textarea textarea-bordered textarea-sm field-sizing-content min-h-14 w-full text-sm placeholder:italic" />
       </div>
     </div>
+  )
+}
+
+// One click to answer "Leave it out": the build then drops that detail from the guide
+const LeaveOutButton = ({ visible, disabled, onClick }: { visible: boolean, disabled: boolean, onClick: () => void }) => {
+  if(!visible) return null
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      title="The guide will leave this detail out"
+      className="btn btn-ghost btn-xs shrink-0 hover:bg-secondary hover:text-white">
+        Leave it out
+    </button>
   )
 }
 

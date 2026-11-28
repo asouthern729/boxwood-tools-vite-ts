@@ -462,6 +462,42 @@ export type BenefitsGuideIntake = {
   plan_admin?: string
   ein?: string
   notes?: string
+  // Fields filled from last year's guide that staff never touched; the draft flags them and asks to confirm
+  unconfirmed?: string[]
+}
+
+// GET /benefits-guide/intake-suggestions: the intake values the staged files already answer, merged across
+// files; `others` lists what the other files said when they disagreed
+export type BenefitsGuideSuggestion<T> = {
+  value: T
+  source: { attachment_id: string, filename: string, role: BenefitsGuideRole }
+  others?: { value: T, filename: string }[]
+}
+
+export type BenefitsGuideContact = { name?: string, phone?: string, email?: string }
+
+export type BenefitsGuideIntakeSuggestions = {
+  suggestions: {
+    employer_name?: BenefitsGuideSuggestion<string>
+    employer_short?: BenefitsGuideSuggestion<string>
+    plan_year?: BenefitsGuideSuggestion<{ start: string, end: string | null }>
+    effective_date?: BenefitsGuideSuggestion<string>
+    enrollment_system?: BenefitsGuideSuggestion<string>
+    enrollment_url?: BenefitsGuideSuggestion<string>
+    company_id?: BenefitsGuideSuggestion<string>
+    ein?: BenefitsGuideSuggestion<string>
+    hr_contact?: BenefitsGuideSuggestion<BenefitsGuideContact>
+    agency_contact?: BenefitsGuideSuggestion<BenefitsGuideContact>
+    plan_admin?: BenefitsGuideSuggestion<BenefitsGuideContact>
+    pay_basis?: BenefitsGuideSuggestion<BenefitsGuidePayBasis>
+    employee_count?: BenefitsGuideSuggestion<number>
+    medicare_creditable?: BenefitsGuideSuggestion<"yes" | "no">
+  }
+  // An employer logo pulled out of last year's guide or the contribution sheet, already saved as a logo
+  // attachment; last year's guide wins
+  logo?: { attachment_id: string, filename: string, source: { attachment_id: string, filename: string, role: BenefitsGuideRole } }
+  // Files still being read; ask again as each one finishes
+  reading: number
 }
 
 export type BenefitsGuideQuestion = {

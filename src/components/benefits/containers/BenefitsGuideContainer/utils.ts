@@ -23,34 +23,43 @@ export const ZONES: ZoneConfig[] = [
   { role: "carrier", label: "Carrier documents", hint: "Quotes, SBCs, plan summaries, rate sheets and renewal documents for every line", accept: UPLOAD_FILES, required: true },
   { role: "prior_guide", label: "Last year's guide (optional)", hint: "Used to write the \"What's changed\" callouts", accept: ["pdf", "docx"] },
   { role: "contributions", label: "Employer contributions (optional)", hint: "The employer's contribution sheet", accept: ["xlsx", "pdf"] },
-  { role: "logo", label: "Employer logo (optional)", hint: "One PNG or JPEG for the cover", accept: ["image"], single: true },
+  { role: "logo", label: "Employer logo", hint: "Optional — we'll use the logo from last year's guide if it has a good one", accept: ["image"], single: true },
 ]
 
+// Contacts are typed as name, phone and email, then joined into the one free-text value the backend takes
+export const CONTACT_FIELDS = ["hr_contact", "agency_contact", "plan_admin"] as const
+type ContactField = typeof CONTACT_FIELDS[number]
+export const CONTACT_PARTS = ["name", "phone", "email"] as const
+type ContactPart = typeof CONTACT_PARTS[number]
+export type ContactKey = `${ ContactField }_${ ContactPart }`
+
+// Form-only keys: open enrollment is two dates joined into one intake string, "Mid-year / other" on the
+// plan year select opens a text box, and each contact is three boxes
+type IntakeKey = Exclude<keyof AppTypes.BenefitsGuideIntake, "include_notices" | "open_enrollment" | ContactField> | "oe_start" | "oe_end" | "plan_year_other" | ContactKey
+
 export type IntakeField = {
-  key: keyof AppTypes.BenefitsGuideIntake
+  key: Exclude<IntakeKey, "oe_end" | "plan_year_other" | ContactKey> | ContactField
   label: string
   placeholder?: string
-  kind: "text" | "number" | "textarea" | "select"
+  kind: "text" | "number" | "textarea" | "select" | "date" | "daterange" | "planyear" | "contact"
   options?: { value: string, label: string }[]
-  // Shown up front; the rest sit under "More details"
-  primary?: boolean
 }
 
 export const INTAKE_FIELDS: IntakeField[] = [
-  { key: "employer_name", label: "Employer name", placeholder: "Acme Manufacturing, LLC", kind: "text", primary: true },
-  { key: "employer_short", label: "Short name", placeholder: "Acme", kind: "text", primary: true },
-  { key: "plan_year", label: "Plan year", placeholder: "2027", kind: "text", primary: true },
-  { key: "open_enrollment", label: "Open enrollment", placeholder: "Nov 3 – Nov 17, 2026", kind: "text", primary: true },
-  { key: "effective_date", label: "Effective date", placeholder: "1/1/2027", kind: "text", primary: true },
-  { key: "pay_basis", label: "Pay basis", kind: "select", primary: true, options: [
+  { key: "employer_name", label: "Employer name", placeholder: "Acme Manufacturing, LLC", kind: "text" },
+  { key: "employer_short", label: "Short name", placeholder: "Acme", kind: "text" },
+  { key: "plan_year", label: "Plan year", kind: "planyear" },
+  { key: "effective_date", label: "Effective date", kind: "date" },
+  { key: "oe_start", label: "Open enrollment", kind: "daterange" },
+  { key: "pay_basis", label: "Pay basis", kind: "select", options: [
     { value: "", label: "Not set" },
     { value: "weekly", label: "Weekly" },
     { value: "biweekly", label: "Biweekly" },
     { value: "semimonthly", label: "Semimonthly" },
     { value: "monthly", label: "Monthly" },
   ] },
-  { key: "hr_contact", label: "HR contact", placeholder: "Name, phone, email", kind: "text", primary: true },
-  { key: "agency_contact", label: "Agency contact", placeholder: "Name, phone, email", kind: "text" },
+  { key: "hr_contact", label: "HR contact", kind: "contact" },
+  { key: "agency_contact", label: "Agency contact", kind: "contact" },
   { key: "enrollment_system", label: "Enrollment system", placeholder: "e.g. Employee Navigator", kind: "text" },
   { key: "enrollment_url", label: "Enrollment URL", placeholder: "https://…", kind: "text" },
   { key: "company_id", label: "Company ID", kind: "text" },
@@ -61,35 +70,255 @@ export const INTAKE_FIELDS: IntakeField[] = [
     { value: "no", label: "No" },
     { value: "unknown", label: "Unknown" },
   ] },
-  { key: "plan_admin", label: "Plan administrator", placeholder: "Name, phone, email", kind: "text" },
+  { key: "plan_admin", label: "Plan administrator", kind: "contact" },
   { key: "ein", label: "EIN", placeholder: "12-3456789", kind: "text" },
   { key: "notes", label: "Notes", placeholder: "Anything the documents won't show: eligibility rules, waiting periods, value-adds the client wants called out…", kind: "textarea" },
 ]
 
-// What the form holds: every value as typed, plus the notices toggle
-export type IntakeDraft = Partial<Record<Exclude<keyof AppTypes.BenefitsGuideIntake, "include_notices">, string>> & { include_notices: boolean }
+export const PLAN_YEAR_OTHER = "other"
 
-export const EMPTY_INTAKE: IntakeDraft = { include_notices: true }
+// This year through two years out, in order
+export const planYearOptions = (now = new Date()) => {
+  const year = now.getFullYear()
+  return [
+    { value: "", label: "Not set" },
+    ...[year, year + 1, year + 2].map((y) => ({ value: String(y), label: String(y) })),
+    { value: PLAN_YEAR_OTHER, label: "Mid-year / other…" },
+  ]
+}
 
-// Drops blanks so anything left out becomes a question; the backend defaults include_notices to true
-export const intakePayload = (draft: IntakeDraft): AppTypes.BenefitsGuideIntake => {
+// What the form holds: every value as typed (dates as yyyy-mm-dd), plus the notices toggle
+export type IntakeDraft = {
+  values: Partial<Record<IntakeKey, string>>
+  include_notices: boolean
+}
+
+export type IntakeKeyName = IntakeKey
+
+export const EMPTY_INTAKE: IntakeDraft = { values: {}, include_notices: true }
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+// "2027-01-01" -> "January 1, 2027": spelled out so month and day can't be swapped
+export const longDate = (iso: string) => {
+  const m = iso.match(ISO_DATE)
+  if(!m) return iso
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+}
+
+const openEnrollment = (start?: string, end?: string) => {
+  if(start && end) return `${ longDate(start) } – ${ longDate(end) }`
+  if(start) return `Starts ${ longDate(start) }`
+  if(end) return `Ends ${ longDate(end) }`
+  return ""
+}
+
+// The plan year when it's a plain calendar year ("2027"); null when unset or mid-year / other
+export const calendarPlanYear = (values: IntakeDraft["values"]) =>
+  values.plan_year && /^\d{4}$/.test(values.plan_year) ? Number(values.plan_year) : null
+
+// True when an effective date falls outside a calendar plan year (only a warning; the draft still runs)
+export const outsidePlanYear = (values: IntakeDraft["values"]) => {
+  const year = calendarPlanYear(values)
+  return year !== null && !!values.effective_date && !values.effective_date.startsWith(`${ year }-`)
+}
+
+// Where the effective date goes when a calendar plan year is picked: the same month and day in that
+// year, or January 1 when it's empty (Feb 29 becomes Feb 28 outside a leap year)
+export const effectiveDateForPlanYear = (current: string | undefined, year: number) => {
+  const m = current?.match(ISO_DATE)
+  if(!m) return `${ year }-01-01`
+  const leap = new Date(year, 1, 29).getMonth() === 1
+  const day = m[2] === "02" && m[3] === "29" && !leap ? "28" : m[3]
+  return `${ year }-${ m[2] }-${ day }`
+}
+
+// Open enrollment has to end after it starts (dates are yyyy-mm-dd, so they compare as strings)
+export const openEnrollmentInvalid = (values: IntakeDraft["values"]) =>
+  !!values.oe_start && !!values.oe_end && values.oe_end <= values.oe_start
+
+// The day after a yyyy-mm-dd date, for the end picker's lower bound
+export const dayAfter = (iso: string) => {
+  const m = iso.match(ISO_DATE)
+  if(!m) return undefined
+  const next = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1)
+  return `${ next.getFullYear() }-${ String(next.getMonth() + 1).padStart(2, "0") }-${ String(next.getDate()).padStart(2, "0") }`
+}
+
+const EXTENSION = /^(.*?)\s*(?:x|ext\.?|extension)\s*(\d{1,6})$/i
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+// A US number: 10 digits (or 11 with a leading 1), with an optional extension such as "x204"
+const phoneParts = (text: string) => {
+  const ext = text.trim().match(EXTENSION)
+  const main = ext ? ext[1] : text.trim()
+  if(/[^\d\s().+-]/.test(main)) return null
+  const digits = main.replace(/\D/g, "")
+  const ten = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits
+  return ten.length === 10 ? { digits: ten, ext: ext?.[2] } : null
+}
+
+// "5551234567 ext 12" -> "(555) 123-4567 x12"; left as typed when it isn't a valid number
+export const formatPhone = (text: string) => {
+  const parts = phoneParts(text)
+  if(!parts) return text
+  const { digits, ext } = parts
+  return `(${ digits.slice(0, 3) }) ${ digits.slice(3, 6) }-${ digits.slice(6) }${ ext ? ` x${ ext }` : "" }`
+}
+
+// Why a contact box's value isn't accepted; null when it's fine or empty (every part is optional)
+export const contactPartError = (part: ContactPart, value: string | undefined) => {
+  const trimmed = value?.trim()
+  if(!trimmed) return null
+  if(part === "phone" && !phoneParts(trimmed)) return "Enter a 10-digit phone number, e.g. (555) 123-4567 x204."
+  if(part === "email" && !EMAIL.test(trimmed)) return "Enter an email address, e.g. hr@acme.com."
+  return null
+}
+
+export const contactsInvalid = (values: IntakeDraft["values"]) =>
+  CONTACT_FIELDS.some((field) => CONTACT_PARTS.some((part) => contactPartError(part, values[`${ field }_${ part }`])))
+
+// Drops blanks so anything left out is read from the documents or becomes a question; the backend
+// defaults include_notices to true
+export const intakePayload = (draft: IntakeDraft, unconfirmed: string[] = []): AppTypes.BenefitsGuideIntake => {
+  const { oe_start, oe_end, plan_year, plan_year_other, effective_date, employee_count, ...rest } = draft.values
   const payload: Record<string, unknown> = {}
+  const contactKeys = new Set<string>(CONTACT_FIELDS.flatMap((field) => CONTACT_PARTS.map((part) => `${ field }_${ part }`)))
 
-  Object.entries(draft).forEach(([key, value]) => {
-    if(typeof value !== "string") return
-    const trimmed = value.trim()
-    if(!trimmed) return
-    if(key === "employee_count") {
-      const count = Number(trimmed)
-      if(Number.isFinite(count) && count > 0) payload[key] = Math.round(count)
-      return
-    }
-    payload[key] = trimmed
+  Object.entries(rest).forEach(([key, value]) => {
+    const trimmed = value?.trim()
+    if(trimmed && !contactKeys.has(key)) payload[key] = trimmed
   })
+
+  // e.g. "Jane Smith · (555) 123-4567 · jane@acme.com", or just "hr@acme.com" for a shared inbox
+  CONTACT_FIELDS.forEach((field) => {
+    // An invalid part never goes out (Draft is held, but a chat turn could still send the intake)
+    const joined = CONTACT_PARTS
+      .map((part) => ({ part, value: draft.values[`${ field }_${ part }`]?.trim() }))
+      .filter(({ part, value }) => value && !contactPartError(part, value))
+      .map(({ part, value }) => (part === "phone" ? formatPhone(value!) : value))
+      .join(" · ")
+    if(joined) payload[field] = joined
+  })
+
+  const planYear = (plan_year === PLAN_YEAR_OTHER ? plan_year_other : plan_year)?.trim()
+  if(planYear) payload.plan_year = planYear
+
+  if(effective_date) payload.effective_date = longDate(effective_date)
+
+  // A backwards range never goes out; Draft is held until it's fixed
+  const enrollment = openEnrollmentInvalid(draft.values) ? "" : openEnrollment(oe_start, oe_end)
+  if(enrollment) payload.open_enrollment = enrollment
+
+  const count = Number(employee_count?.trim())
+  if(employee_count?.trim() && Number.isFinite(count) && count > 0) payload.employee_count = Math.round(count)
 
   if(!draft.include_notices) payload.include_notices = false
 
+  // Only fields that actually went out (an invalid contact part is dropped above)
+  const flagged = unconfirmed.filter((key) => key in payload)
+  if(flagged.length > 0) payload.unconfirmed = flagged
+
   return payload as AppTypes.BenefitsGuideIntake
+}
+
+// Where a field's value came from, for the note under it
+export type FieldSource = {
+  filename: string
+  role: AppTypes.BenefitsGuideRole
+  // What the other files said, when they disagreed
+  others: { label: string, filename: string }[]
+}
+
+export type SuggestedIntake = {
+  values: IntakeDraft["values"]
+  sources: Partial<Record<IntakeField["key"], FieldSource>>
+}
+
+// The form keys a field's value lives under
+export const fieldValueKeys = (field: IntakeField["key"]): IntakeKey[] =>
+  (CONTACT_FIELDS as readonly string[]).includes(field) ? CONTACT_PARTS.map((part) => `${ field }_${ part }` as ContactKey) :
+  field === "plan_year" ? ["plan_year", "plan_year_other"] :
+  field === "oe_start" ? ["oe_start", "oe_end"] :
+  [field as IntakeKey]
+
+const UPPER_WORDS = new Set(["LLC", "LLP", "LP", "PC", "PA", "PLLC", "USA", "US", "II", "III", "IV", "DBA", "CPA"])
+
+// "DODD ELECTRIC, INC." -> "Dodd Electric, Inc."; names that already have lowercase are left alone
+export const titleCaseName = (name: string) =>
+  /[a-z]/.test(name) ? name : name.toLowerCase().replace(/\b[a-z][a-z']*/g, (word) =>
+    UPPER_WORDS.has(word.toUpperCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1))
+
+const shortDate = (iso: string) => {
+  const m = iso.match(ISO_DATE)
+  return m ? `${ Number(m[2]) }/${ Number(m[3]) }/${ m[1] }` : iso
+}
+
+// Jan 1 – Dec 31 of a year on the select becomes that option; anything else goes in the "other" box
+const planYearValues = ({ start, end }: { start: string, end: string | null }) => {
+  const year = start.slice(0, 4)
+  const calendar = start.endsWith("-01-01") && (!end || end === `${ year }-12-31`)
+  if(calendar && planYearOptions().some((o) => o.value === year)) return { plan_year: year }
+  return { plan_year: PLAN_YEAR_OTHER, plan_year_other: end ? `${ shortDate(start) } – ${ shortDate(end) }` : calendar ? year : `Starts ${ shortDate(start) }` }
+}
+
+const contactLabel = (contact: AppTypes.BenefitsGuideContact) =>
+  [contact.name, contact.phone && formatPhone(contact.phone), contact.email].filter(Boolean).join(" · ")
+
+// The form values for one suggestion, and how to show one in a "files disagree" note
+const suggestionValues = (key: keyof AppTypes.BenefitsGuideIntakeSuggestions["suggestions"], value: unknown): { values: IntakeDraft["values"], label: string } => {
+  if(key === "plan_year") {
+    const values = planYearValues(value as { start: string, end: string | null })
+    return { values, label: values.plan_year_other ?? values.plan_year }
+  }
+  if((CONTACT_FIELDS as readonly string[]).includes(key)) {
+    const contact = value as AppTypes.BenefitsGuideContact
+    const values: IntakeDraft["values"] = {}
+    CONTACT_PARTS.forEach((part) => {
+      const text = contact[part]?.trim()
+      if(text) values[`${ key as ContactField }_${ part }`] = part === "phone" ? formatPhone(text) : text
+    })
+    return { values, label: contactLabel(contact) }
+  }
+  if(key === "effective_date") return { values: { effective_date: String(value) }, label: longDate(String(value)) }
+  if(key === "employer_name") return { values: { employer_name: titleCaseName(String(value)) }, label: titleCaseName(String(value)) }
+  return { values: { [key]: String(value) }, label: String(value) }
+}
+
+// Turns the merged suggestions into form values plus where each came from. Suggestions from a file
+// that's no longer staged are dropped, so removing a file clears what it filled
+export const suggestedIntake = (data: AppTypes.BenefitsGuideIntakeSuggestions | undefined, stagedIds: Set<string>): SuggestedIntake => {
+  const result: SuggestedIntake = { values: {}, sources: {} }
+  if(!data) return result
+
+  Object.entries(data.suggestions).forEach(([key, suggestion]) => {
+    if(!suggestion || !stagedIds.has(suggestion.source.attachment_id)) return
+    const field = key as keyof AppTypes.BenefitsGuideIntakeSuggestions["suggestions"]
+    const { values } = suggestionValues(field, suggestion.value)
+    Object.assign(result.values, values)
+    result.sources[field] = {
+      filename: suggestion.source.filename,
+      role: suggestion.source.role,
+      others: (suggestion.others ?? []).map((other) => ({ label: suggestionValues(field, other.value).label, filename: other.filename })),
+    }
+  })
+
+  return result
+}
+
+const hasValue = (values: IntakeDraft["values"], field: IntakeField["key"]) =>
+  field === "plan_year" ?
+    !!values.plan_year && (values.plan_year !== PLAN_YEAR_OTHER || !!values.plan_year_other?.trim()) :
+    fieldValueKeys(field).some((key) => !!values[key]?.trim())
+
+// e.g. { filled: 9, total: 15, fromFiles: 7 } for the collapsed header; notes don't count
+export const intakeCounts = (values: IntakeDraft["values"], sources: SuggestedIntake["sources"]) => {
+  const fields = INTAKE_FIELDS.filter((field) => field.key !== "notes")
+  return {
+    filled: fields.filter((field) => hasValue(values, field.key)).length,
+    total: fields.length,
+    fromFiles: fields.filter((field) => sources[field.key]).length,
+  }
 }
 
 export const GUIDE_ORDER_OPTIONS: OrderingOption[] = [
@@ -130,12 +359,18 @@ export const formatTimestamp = (dateStr: string) => {
 
 const plural = (count: number, one: string, many: string) => `${ count } ${ count === 1 ? one : many }`
 
-// e.g. "14 questions · 5 open · 3 to confirm in the guide"
+// A build the backend held back because something still needs an answer (it appends new questions);
+// that's a to-do, not an error
+export const isHeld = (guide: AppTypes.BenefitsGuideEntry) =>
+  guide.status === "failed" && guide.questions.some((q) => !q.answer?.trim())
+
+export const LEAVE_IT_OUT = "Leave it out"
+
+// e.g. "14 questions · 5 open"
 export const countsSummary = (guide: AppTypes.BenefitsGuideEntry) => {
   const parts = [
     guide.questions.length > 0 ? plural(guide.questions.length, "question", "questions") : null,
     guide.questions.length > 0 ? `${ guide.open_questions } open` : null,
-    guide.files ? `${ guide.flags } to confirm in the guide` : null,
   ]
   return parts.filter(Boolean).join(" · ")
 }

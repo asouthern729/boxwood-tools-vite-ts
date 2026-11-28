@@ -1086,6 +1086,19 @@ export const deleteBenefitsGuideAttachment = async (id: string): Promise<void> =
 }
 
 /**
+ * What the staged files already answer for the intake form; ids that aren't the viewer's are ignored
+ *
+ * GET /benefits-guide/intake-suggestions?ids=a,b,c
+ */
+export const getBenefitsGuideIntakeSuggestions = async (ids: string[]): Promise<AppTypes.BenefitsGuideIntakeSuggestions> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/intake-suggestions?ids=${ ids.map(encodeURIComponent).join(",") }`)
+
+  if(!res.ok) throw new Error(`Failed to load intake suggestions: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
  * Start the draft run: reads every file and the intake, and comes back with open questions
  *
  * POST /benefits-guide/guides

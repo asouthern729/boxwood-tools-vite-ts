@@ -5,13 +5,13 @@ import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from "@context/App/AppActions"
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
-import { sortGuides, hasRunningGuide, clientName, intakePayload, EMPTY_INTAKE, ZONES } from "./utils"
+import { sortGuides, hasRunningGuide, clientName, intakePayload, suggestedIntake, fieldValueKeys, openEnrollmentInvalid, contactsInvalid, effectiveDateForPlanYear, EMPTY_INTAKE, ZONES } from "./utils"
 
 // Types
 import type { QueryClient } from "@tanstack/react-query"
 import type * as AppTypes from "@context/App/types"
 import type { ChatAttachment } from "@components/team/utils/ChatInput/types"
-import type { IntakeDraft } from "./utils"
+import type { IntakeDraft, IntakeKeyName, IntakeField, SuggestedIntake } from "./utils"
 
 const MANIFEST_QUERY_KEY = ["benefits-guide-manifest"]
 const CHAT_SESSION_KEY = "boxwood_benefits_guide_chat_session"
@@ -53,7 +53,11 @@ export type StagedFile = ChatAttachment & {
   id?: string
   role: AppTypes.BenefitsGuideRole
   profile?: AppTypes.BenefitsGuideAttachment["profile"]
+  // e.g. "Found in 2026 Benefits Guide.pdf" on a logo pulled out of another file
+  note?: string
 }
+
+const FOUND_LOGO_PREFIX = "found-"
 
 const fromServer = (attachment: AppTypes.BenefitsGuideAttachment): Partial<StagedFile> => ({
   id: attachment.id,
@@ -65,7 +69,10 @@ const fromServer = (attachment: AppTypes.BenefitsGuideAttachment): Partial<Stage
 // The files staged in each zone and the intake form that go into the next draft
 export const useBenefitsFiles = () => {
   const [files, setFiles] = useState<StagedFile[]>([])
-  const [intake, setIntake] = useState<IntakeDraft>(EMPTY_INTAKE)
+  // Only what staff typed or picked; the files fill everything else (see `intake` below)
+  const [typed, setTyped] = useState<IntakeDraft>(EMPTY_INTAKE)
+  // Found logos someone removed, so they don't come back on the next refetch
+  const [dismissedLogos, setDismissedLogos] = useState<Set<string>>(new Set())
   const nextKey = useRef(0)
 
   const update = (match: (f: StagedFile) => boolean, changes: Partial<StagedFile>) =>
@@ -113,8 +120,19 @@ export const useBenefitsFiles = () => {
   }, [processingIds])
 
   const remove = (key: string) => {
+    // A found logo isn't in `files`; removing it keeps it out for good
+    if(key.startsWith(FOUND_LOGO_PREFIX)) {
+      const id = key.slice(FOUND_LOGO_PREFIX.length)
+      setDismissedLogos((prev) => new Set(prev).add(id))
+      AppActions.deleteBenefitsGuideAttachment(id).catch(() => {})
+      return
+    }
+
     const file = files.find((f) => f.key === key)
     if(file) deleteOnServer(file)
+    // Removing the file a logo was found in drops that logo too
+    const logo = suggestionData?.logo
+    if(file?.id && logo?.source.attachment_id === file.id) AppActions.deleteBenefitsGuideAttachment(logo.attachment_id).catch(() => {})
     setFiles((prev) => prev.filter((f) => f.key !== key))
   }
 
@@ -124,18 +142,63 @@ export const useBenefitsFiles = () => {
     if(owned.length === 0) return
 
     setFiles((prev) => prev.filter((f) => !f.id || !ids.has(f.id)))
-    setIntake(EMPTY_INTAKE)
+    setTyped(EMPTY_INTAKE)
   }
 
-  const setIntakeField = (key: keyof IntakeDraft, value: string | boolean) =>
-    setIntake((prev) => ({ ...prev, [key]: value }))
+  // The files' answers for the form, refetched as each file finishes reading. A typed value always wins,
+  // and a removed file's answers drop out
+  const suggestIds = files.filter((f) => f.id && f.status !== "error" && f.role !== "logo").map((f) => f.id!)
+  const doneIds = files.filter((f) => f.id && f.status === "done").map((f) => f.id!)
+  const { data: suggestionData } = useQuery({
+    queryKey: ["benefits-intake-suggestions", suggestIds.join(","), doneIds.join(",")],
+    queryFn: () => AppActions.getBenefitsGuideIntakeSuggestions(suggestIds),
+    enabled: suggestIds.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  })
+  const suggested = suggestedIntake(suggestIds.length > 0 ? suggestionData : undefined, new Set(suggestIds))
+  const reading = suggestIds.length > 0 ? suggestionData?.reading ?? 0 : 0
 
-  const readyIds = files.filter((f) => f.id && f.status !== "error").map((f) => f.id!)
+  // A logo found in last year's guide or the contribution sheet fills an empty logo zone; an uploaded
+  // logo always wins, and it goes when its source file does
+  const logo = suggestIds.length > 0 ? suggestionData?.logo : undefined
+  const hasOwnLogo = files.some((f) => f.role === "logo" && f.status !== "error")
+  const foundLogo: StagedFile[] = logo && suggestIds.includes(logo.source.attachment_id) && !dismissedLogos.has(logo.attachment_id) && !hasOwnLogo ?
+    [{ key: `${ FOUND_LOGO_PREFIX }${ logo.attachment_id }`, id: logo.attachment_id, role: "logo", filename: logo.filename, status: "done", note: `Found in ${ logo.source.filename }` }] :
+    []
+  const allFiles = [...files, ...foundLogo]
+
+  const readyIds = allFiles.filter((f) => f.id && f.status !== "error").map((f) => f.id!)
+
+  const intake: IntakeDraft = { ...typed, values: { ...suggested.values, ...typed.values } }
+
+  // A field's source note only shows while nothing in it has been typed over
+  const untouched = (field: IntakeField["key"]) => fieldValueKeys(field).every((key) => !(key in typed.values))
+  const sources = Object.fromEntries(Object.entries(suggested.sources).filter(([field]) => untouched(field as IntakeField["key"]))) as SuggestedIntake["sources"]
+  const unconfirmed = Object.entries(sources).filter(([, source]) => source?.role === "prior_guide").map(([field]) => field)
+  const payload = () => intakePayload(intake, unconfirmed)
+
+  const setIntakeValue = (key: IntakeKeyName, value: string) =>
+    setTyped((prev) => ({ ...prev, values: { ...prev.values, [key]: value } }))
+
+  // Picking a calendar plan year carries the effective date along to that year; staff can still change it
+  const setPlanYear = (value: string) =>
+    setTyped((prev) => {
+      const values = { ...prev.values, plan_year: value }
+      const current = prev.values.effective_date ?? suggested.values.effective_date
+      if(/^\d{4}$/.test(value)) values.effective_date = effectiveDateForPlanYear(current, Number(value))
+      return { ...prev, values }
+    })
+
+  const setIncludeNotices = (include: boolean) =>
+    setTyped((prev) => ({ ...prev, include_notices: include }))
+
   const busy = files.some((f) => f.status === "uploading" || f.status === "processing")
   const hasCarrier = files.some((f) => f.role === "carrier" && f.status === "done")
-  const canDraft = hasCarrier && !busy
+  const intakeInvalid = openEnrollmentInvalid(intake.values) || contactsInvalid(intake.values)
+  const canDraft = hasCarrier && !busy && !intakeInvalid
 
-  return { files, addFiles, remove, release, intake, setIntakeField, readyIds, busy, canDraft, hasCarrier }
+  return { files: allFiles, addFiles, remove, release, intake, typed: typed.values, sources, reading, payload, setIntakeValue, setPlanYear, setIncludeNotices, readyIds, busy, canDraft, hasCarrier, intakeInvalid }
 }
 
 export type BenefitsFiles = ReturnType<typeof useBenefitsFiles>
@@ -159,6 +222,35 @@ export const useAnnounceReadErrors = (files: StagedFile[], onAnnounce: (text: st
   }, [files, onAnnounce])
 }
 
+const nextStep = (canDraft: boolean, hasCarrier: boolean) =>
+  canDraft ? "Check the plan details if you like, then press Draft." :
+  !hasCarrier ? "Add at least one carrier document to draft." :
+  "Some plan details need a look (open Review details), then press Draft."
+
+// Says so in the chat once files finish reading (files that finish together share one message), and
+// when a logo turns up inside another file. Logos people drop in aren't read, so they're skipped
+export const useAnnounceReadDone = (staged: BenefitsFiles, onAnnounce: (text: string) => void) => {
+  const announced = useRef(new Set<string>())
+  const { files, busy, canDraft, hasCarrier } = staged
+
+  useEffect(() => {
+    const fresh = files.filter((f) => f.status === "done" && !announced.current.has(f.key) && (f.key.startsWith("u") || f.key.startsWith(FOUND_LOGO_PREFIX)))
+    if(fresh.length === 0) return
+    fresh.forEach((f) => announced.current.add(f.key))
+
+    const read = fresh.filter((f) => f.key.startsWith("u") && f.role !== "logo").map((f) => f.filename)
+    const found = fresh.find((f) => f.key.startsWith(FOUND_LOGO_PREFIX))
+
+    const parts = [
+      read.length > 0 ? `Finished reading ${ listNames(read) }.` : null,
+      found ? `I found the employer logo ${ found.note?.replace(/^Found in/, "in") ?? "" } and added it.` : null,
+      read.length > 0 && !busy ? nextStep(canDraft, hasCarrier) : null,
+    ]
+    const text = parts.filter(Boolean).join(" ")
+    if(text) onAnnounce(text)
+  }, [files, busy, canDraft, hasCarrier, onAnnounce])
+}
+
 // Which guide to bring into view (and open), bumped each time so the same id can be targeted twice
 export type FocusSignal = { id: string, n: number } | null
 
@@ -178,7 +270,7 @@ export const useBenefitsGuideChat = (staged: BenefitsFiles) => {
   // The intake rides along on every turn so the chat can use it (and pass it on if asked to draft)
   const chat = useMutation({
     mutationFn: ({ message }: { message: string }) =>
-      AppActions.postBenefitsGuideChat(message, staged.readyIds, intakePayload(staged.intake), sessionId),
+      AppActions.postBenefitsGuideChat(message, staged.readyIds, staged.payload(), sessionId),
     onSuccess: async (turn) => {
       saveSession(turn.session_id)
       announce(turn.reply || "(no reply)")
@@ -188,7 +280,7 @@ export const useBenefitsGuideChat = (staged: BenefitsFiles) => {
   })
 
   const draft = useMutation({
-    mutationFn: () => AppActions.createBenefitsGuide(staged.readyIds, intakePayload(staged.intake)),
+    mutationFn: () => AppActions.createBenefitsGuide(staged.readyIds, staged.payload()),
     onSuccess: async (guide) => {
       staged.release(new Set(guide.sources.map((source) => source.id)))
       announce(`Reading everything for ${ clientName(guide) } now — this takes about 5 minutes. The open questions will show in the list below when it's done; answer them there or here, then press Build.`)
