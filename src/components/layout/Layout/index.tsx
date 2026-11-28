@@ -1,4 +1,5 @@
 import { Outlet } from "react-router"
+import { useRememberSection } from './hooks'
 
 // Components
 import * as Components from './components'
@@ -10,6 +11,7 @@ import { AssistantProvider } from '@components/assistant/AssistantContext'
 import Toasts from '../Toast'
 
 function Layout() {
+  useRememberSection()
 
   return (
     <AssistantProvider>
