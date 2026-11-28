@@ -11,8 +11,20 @@ type TeamNavDescription = {
   triggeredBy?: string
 }
 
-export const teamNavDescriptions: [Map<AppTypes.CommercialTools, TeamNavDescription>, Map<AppTypes.PersonalTools, TeamNavDescription>] = [
-  new Map([
+export type TeamSection = "commercial" | "personal" | "benefits"
+
+// The section a pathname belongs to; anything unrecognized falls back to personal, as before
+export const sectionOf = (pathname: string): TeamSection =>
+  pathname.startsWith("/commercial") ? "commercial" :
+  pathname.startsWith("/benefits") ? "benefits" :
+  "personal"
+
+export const teamNavDescriptions: {
+  commercial: Map<AppTypes.CommercialTools, TeamNavDescription>
+  personal: Map<AppTypes.PersonalTools, TeamNavDescription>
+  benefits: Map<AppTypes.BenefitsTools, TeamNavDescription>
+} = {
+  commercial: new Map([
     ["Renewal Premium Spreadsheet", {
       description: "Builds the renewal premium spreadsheet so account managers can review and adjust it before the renewal conversation.",
       to: "/commercial/renewal-premium-summary",
@@ -51,7 +63,7 @@ export const teamNavDescriptions: [Map<AppTypes.CommercialTools, TeamNavDescript
       outputs: ["docx", "pdf"],
     }],
   ]),
-  new Map([
+  personal: new Map([
     ["Download Change Report", {
       description: "Reviews the overnight carrier download and flags what changed, so team members can confirm items.",
       to: "/personal/download-change-report",
@@ -70,4 +82,11 @@ export const teamNavDescriptions: [Map<AppTypes.CommercialTools, TeamNavDescript
       triggeredBy: "Download Change Report",
     }],
   ]),
-]
+  benefits: new Map([
+    ["Employee Benefits Guide", {
+      description: "Turns carrier quotes, SBCs and rate sheets into a branded employee benefits guide and a 2-page overview for open enrollment.",
+      to: "/benefits/benefits-guide",
+      outputs: ["docx", "pdf"],
+    }],
+  ]),
+}

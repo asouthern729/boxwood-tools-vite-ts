@@ -1,0 +1,346 @@
+import { useState, useRef, useEffect, useCallback } from "react"
+import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
+import { useChatSession } from "@utils/hooks"
+import * as AppActions from "@context/App/AppActions"
+import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
+import { sortGuides, hasRunningGuide, clientName, intakePayload, EMPTY_INTAKE, ZONES } from "./utils"
+
+// Types
+import type { QueryClient } from "@tanstack/react-query"
+import type * as AppTypes from "@context/App/types"
+import type { ChatAttachment } from "@components/team/utils/ChatInput/types"
+import type { IntakeDraft } from "./utils"
+
+const MANIFEST_QUERY_KEY = ["benefits-guide-manifest"]
+const CHAT_SESSION_KEY = "boxwood_benefits_guide_chat_session"
+const ATTACHMENT_POLL_MS = 4000
+const RUNNING_POLL_MS = 5000
+
+export const useBenefitsGuideManifest = (scope: AppTypes.BenefitsGuideScope) => useQuery({
+  queryKey: [...MANIFEST_QUERY_KEY, scope],
+  queryFn: () => AppActions.getBenefitsGuideManifest(scope),
+  placeholderData: keepPreviousData,
+  // Drafts and builds run a few minutes in the background; keep polling until none are left running
+  refetchInterval: (query) => (hasRunningGuide(query.state.data) ? RUNNING_POLL_MS : false),
+})
+
+export const useDownloadBenefitsGuideFile = () => useCountedDownload(AppActions.downloadBenefitsGuideFile)
+
+export const useDownloadBenefitsGuidePdf = () => useCountedDownload(AppActions.downloadBenefitsGuidePdf)
+
+export const useDeleteBenefitsGuide = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: AppActions.deleteBenefitsGuide,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY }),
+  })
+}
+
+export const usePreviewBenefitsGuideFile = (filename: string) =>
+  usePreviewModal(useCallback(() => AppActions.getBenefitsGuideFileBlob(filename, true), [filename]))
+
+// Ids of every file any cached guide already owns, so the drop zones can let go of them
+const cachedSourceIds = (queryClient: QueryClient) =>
+  new Set(queryClient.getQueriesData<AppTypes.BenefitsGuideManifest>({ queryKey: MANIFEST_QUERY_KEY })
+    .flatMap(([, manifest]) => manifest?.groups ?? [])
+    .flatMap((group) => group.guides)
+    .flatMap((guide) => guide.sources.map((source) => source.id)))
+
+export type StagedFile = ChatAttachment & {
+  id?: string
+  role: AppTypes.BenefitsGuideRole
+  profile?: AppTypes.BenefitsGuideAttachment["profile"]
+}
+
+const fromServer = (attachment: AppTypes.BenefitsGuideAttachment): Partial<StagedFile> => ({
+  id: attachment.id,
+  status: attachment.status,
+  error: attachment.error,
+  profile: attachment.profile,
+})
+
+// The files staged in each zone and the intake form that go into the next draft
+export const useBenefitsFiles = () => {
+  const [files, setFiles] = useState<StagedFile[]>([])
+  const [intake, setIntake] = useState<IntakeDraft>(EMPTY_INTAKE)
+  const nextKey = useRef(0)
+
+  const update = (match: (f: StagedFile) => boolean, changes: Partial<StagedFile>) =>
+    setFiles((prev) => prev.map((f) => (match(f) ? { ...f, ...changes } : f)))
+
+  const deleteOnServer = (file: StagedFile) => {
+    if(file.id) AppActions.deleteBenefitsGuideAttachment(file.id).catch(() => {})
+  }
+
+  const addFiles = (role: AppTypes.BenefitsGuideRole, accepted: File[], rejected: string[]) => {
+    const single = ZONES.find((zone) => zone.role === role)?.single
+    const kept = single ? accepted.slice(-1) : accepted
+    const rejectedChips = rejected.map((error) => ({ key: `r${ nextKey.current++ }`, role, filename: error, status: "error" as const, error }))
+    const uploads = kept.map((file) => ({ key: `u${ nextKey.current++ }`, file }))
+    const uploadChips = uploads.map(({ key, file }) => ({ key, role, filename: file.name, status: "uploading" as const }))
+
+    // A new logo replaces the old one (the server only takes one per guide)
+    const replacedKeys = new Set(single && uploads.length > 0 ? files.filter((f) => f.role === role).map((f) => f.key) : [])
+    files.filter((f) => replacedKeys.has(f.key)).forEach(deleteOnServer)
+    setFiles((prev) => [...prev.filter((f) => !replacedKeys.has(f.key)), ...rejectedChips, ...uploadChips])
+
+    uploads.forEach(({ key, file }) => {
+      AppActions.uploadBenefitsGuideAttachment(file, role)
+        .then((attachment) => update((f) => f.key === key, fromServer(attachment)))
+        .catch((err: Error) => update((f) => f.key === key, { status: "error", error: `${ file.name }: ${ err.message }` }))
+    })
+
+    return uploads.map(({ file }) => file.name)
+  }
+
+  const processingIds = files.filter((f) => f.status === "processing" && f.id).map((f) => f.id!).join(",")
+
+  useEffect(() => {
+    if(!processingIds) return
+
+    const interval = setInterval(() => {
+      processingIds.split(",").forEach((id) => {
+        AppActions.getBenefitsGuideAttachment(id)
+          .then((attachment) => update((f) => f.id === id, fromServer(attachment)))
+          .catch(() => {})
+      })
+    }, ATTACHMENT_POLL_MS)
+
+    return () => clearInterval(interval)
+  }, [processingIds])
+
+  const remove = (key: string) => {
+    const file = files.find((f) => f.key === key)
+    if(file) deleteOnServer(file)
+    setFiles((prev) => prev.filter((f) => f.key !== key))
+  }
+
+  // Drops chips a guide now owns (the server keeps them with it), and the intake sent with them
+  const release = (ids: Set<string>) => {
+    const owned = files.filter((f) => f.id && ids.has(f.id))
+    if(owned.length === 0) return
+
+    setFiles((prev) => prev.filter((f) => !f.id || !ids.has(f.id)))
+    setIntake(EMPTY_INTAKE)
+  }
+
+  const setIntakeField = (key: keyof IntakeDraft, value: string | boolean) =>
+    setIntake((prev) => ({ ...prev, [key]: value }))
+
+  const readyIds = files.filter((f) => f.id && f.status !== "error").map((f) => f.id!)
+  const busy = files.some((f) => f.status === "uploading" || f.status === "processing")
+  const hasCarrier = files.some((f) => f.role === "carrier" && f.status === "done")
+  const canDraft = hasCarrier && !busy
+
+  return { files, addFiles, remove, release, intake, setIntakeField, readyIds, busy, canDraft, hasCarrier }
+}
+
+export type BenefitsFiles = ReturnType<typeof useBenefitsFiles>
+
+const listNames = (names: string[]) =>
+  names.length <= 2 ? names.join(" and ") : `${ names.slice(0, -1).join(", ") } and ${ names.at(-1) }`
+
+export const announceReading = (names: string[]) =>
+  `Reading ${ listNames(names) } — this usually takes under a minute.`
+
+export const useAnnounceReadErrors = (files: StagedFile[], onAnnounce: (text: string) => void) => {
+  const announced = useRef(new Set<string>())
+
+  useEffect(() => {
+    files
+      .filter((f) => f.status === "error" && f.key.startsWith("u") && !announced.current.has(f.key))
+      .forEach((f) => {
+        announced.current.add(f.key)
+        onAnnounce(`I couldn't read ${ f.filename }. ${ f.error?.replace(`${ f.filename }: `, "") ?? "" }`.trim())
+      })
+  }, [files, onAnnounce])
+}
+
+// Which guide to bring into view (and open), bumped each time so the same id can be targeted twice
+export type FocusSignal = { id: string, n: number } | null
+
+export const useBenefitsGuideChat = (staged: BenefitsFiles) => {
+  const queryClient = useQueryClient()
+  const { messages, setMessages, sessionId, saveSession, resetSession, hasConversation } = useChatSession<AppTypes.BenefitsGuideChatMessage>(CHAT_SESSION_KEY)
+  const [focus, setFocus] = useState<FocusSignal>(null)
+
+  const announce = useCallback((text: string) => setMessages((prev) => [...prev, { role: "assistant", text }]), [setMessages])
+
+  const guideTouched = async (guideId: string) => {
+    await queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY })
+    staged.release(cachedSourceIds(queryClient))
+    setFocus((prev) => ({ id: guideId, n: (prev?.n ?? 0) + 1 }))
+  }
+
+  // The intake rides along on every turn so the chat can use it (and pass it on if asked to draft)
+  const chat = useMutation({
+    mutationFn: ({ message }: { message: string }) =>
+      AppActions.postBenefitsGuideChat(message, staged.readyIds, intakePayload(staged.intake), sessionId),
+    onSuccess: async (turn) => {
+      saveSession(turn.session_id)
+      announce(turn.reply || "(no reply)")
+      if(turn.guide_id) await guideTouched(turn.guide_id)
+    },
+    onError: () => announce("Sorry, something went wrong — please try again."),
+  })
+
+  const draft = useMutation({
+    mutationFn: () => AppActions.createBenefitsGuide(staged.readyIds, intakePayload(staged.intake)),
+    onSuccess: async (guide) => {
+      staged.release(new Set(guide.sources.map((source) => source.id)))
+      announce(`Reading everything for ${ clientName(guide) } now — this takes about 5 minutes. The open questions will show in the list below when it's done; answer them there or here, then press Build.`)
+      await guideTouched(guide.id)
+    },
+    onError: (err: Error) => announce(`I couldn't start the draft. ${ err.message }`),
+  })
+
+  const isPending = chat.isPending || draft.isPending
+
+  const sendMessage = (message: string) => {
+    const trimmed = message.trim()
+    if(!trimmed || isPending) return
+
+    setMessages((prev) => [...prev, { role: "user", text: trimmed }])
+    chat.mutate({ message: trimmed })
+  }
+
+  const startDraft = () => {
+    if(!staged.canDraft || isPending) return
+
+    setMessages((prev) => [...prev, { role: "user", text: "Draft the benefits guide" }])
+    draft.mutate()
+  }
+
+  // Waits out an in-flight turn, otherwise its reply would land in (and re-save the session of) the new chat
+  const canStartNewChat = hasConversation && !isPending
+  const newChat = () => {
+    if(canStartNewChat) resetSession()
+  }
+
+  return { messages, sendMessage, startDraft, announce, isPending, focus, setFocus, newChat, canStartNewChat }
+}
+
+export type BenefitsGuideChat = ReturnType<typeof useBenefitsGuideChat>
+
+export const useHandleChatPanel = (chat: BenefitsGuideChat, staged: BenefitsFiles) => {
+  const [draft, setDraft] = useState("")
+  const messagesRef = useRef<HTMLDivElement>(null)
+
+  const send = () => {
+    if(!draft.trim() || staged.busy) return
+    chat.sendMessage(draft)
+    setDraft("")
+  }
+
+  const canDraft = staged.canDraft && !chat.isPending
+  const startDraft = () => {
+    if(canDraft) chat.startDraft()
+  }
+
+  return { messagesRef, send, startDraft, canDraft, draft, setDraft }
+}
+
+export const useHandleGuideList = (focus: FocusSignal) => {
+  const rowRefs = useRef(new Map<string, HTMLLIElement>())
+  const lastHandled = useRef(0)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => {
+    if(!focus || focus.n === lastHandled.current) return
+
+    // The row may not be rendered until the refetched manifest lands; try again on the next render
+    const row = rowRefs.current.get(focus.id)
+    if(!row) return
+    lastHandled.current = focus.n
+
+    row.scrollIntoView({ behavior: "smooth", block: "center" })
+    clearTimeout(highlightTimeoutRef.current)
+    setHighlightedId(focus.id)
+    highlightTimeoutRef.current = setTimeout(() => setHighlightedId(null), 2000)
+  })
+
+  useEffect(() => () => clearTimeout(highlightTimeoutRef.current), [])
+
+  return { rowRefs, highlightedId }
+}
+
+export const useHandleGuideSection = (guides: AppTypes.BenefitsGuideEntry[], order: string, focusId: string | null) => {
+  const sorted = sortGuides(guides, order)
+  const [page, setPage] = useState(0)
+  const pageCount = Math.max(Math.ceil(sorted.length / PAGE_SIZE), 1)
+  const sectionRef = useRef<HTMLDivElement>(null)
+
+  // Jump to the page holding a guide the chat or a draft just touched (once it's in the list)
+  const focusIndex = focusId ? sorted.findIndex((g) => g.id === focusId) : -1
+  const focusPage = focusIndex >= 0 ? Math.floor(focusIndex / PAGE_SIZE) : -1
+  useEffect(() => {
+    if(focusPage >= 0) setPage(focusPage)
+  }, [focusId, focusPage])
+
+  const currentPage = Math.min(page, pageCount - 1)
+  const pageGuides = sorted.slice(currentPage * PAGE_SIZE, currentPage * PAGE_SIZE + PAGE_SIZE)
+
+  return { pageGuides, currentPage, totalItems: sorted.length, setPage, sectionRef }
+}
+
+// Answers being typed for one guide. Only edits are held here; everything else follows the server,
+// so a poll never overwrites what someone is typing and a save clears the edits it sent
+export const useGuideAnswers = (guide: AppTypes.BenefitsGuideEntry) => {
+  const queryClient = useQueryClient()
+  const [edits, setEdits] = useState<Record<string, string>>({})
+
+  const serverAnswer = (id: string) => guide.questions.find((q) => q.id === id)?.answer ?? ""
+  const valueOf = (id: string) => edits[id] ?? serverAnswer(id)
+  const setAnswer = (id: string, value: string) => setEdits((prev) => ({ ...prev, [id]: value }))
+
+  const changed = Object.fromEntries(Object.entries(edits).filter(([id, value]) => value.trim() !== serverAnswer(id).trim()))
+  const changedCount = Object.keys(changed).length
+  const trimmed = Object.fromEntries(Object.entries(changed).map(([id, value]) => [id, value.trim()]))
+
+  const onSaved = async () => {
+    setEdits({})
+    await queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY })
+  }
+
+  const save = useMutation({
+    mutationFn: () => AppActions.saveBenefitsGuideAnswers(guide.id, trimmed),
+    onSuccess: onSaved,
+  })
+
+  const build = useMutation({
+    mutationFn: () => AppActions.buildBenefitsGuide(guide.id, trimmed),
+    onSuccess: onSaved,
+  })
+
+  const isPending = save.isPending || build.isPending
+  const error = save.error ?? build.error
+
+  return { valueOf, setAnswer, changedCount, save: () => save.mutate(), build: () => build.mutate(), isSaving: save.isPending, isBuilding: build.isPending, isPending, error }
+}
+
+const CONFIRM_TIMEOUT_MS = 3000
+
+export const useHandleConfirmButton = (onConfirm: () => void) => {
+  const [armed, setArmed] = useState(false)
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(timeoutRef.current), [])
+
+  const handleClick = () => {
+    if(armed) {
+      clearTimeout(timeoutRef.current)
+      setArmed(false)
+      onConfirm()
+      return
+    }
+
+    setArmed(true)
+    timeoutRef.current = setTimeout(() => setArmed(false), CONFIRM_TIMEOUT_MS)
+  }
+
+  return { armed, handleClick }
+}

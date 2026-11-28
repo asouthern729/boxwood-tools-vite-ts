@@ -12,7 +12,10 @@ export type PersonalTools =
   | "Premium Change Tool"
   | "PL Renewal Summary"
 
-export type AllTools = CommercialTools|PersonalTools
+export type BenefitsTools =
+  | "Employee Benefits Guide"
+
+export type AllTools = CommercialTools|PersonalTools|BenefitsTools
 
 export type ToolOutputs =
   | "xlsx"
@@ -425,6 +428,88 @@ export type CoverageGapScope = ProposalScope
 export type CoverageGapChatMessage = RenewalSummaryChatMessage
 export type CoverageGapChatTurn = RenewalSummaryChatTurn
 
+// Employee Benefits Guide (/benefits-guide/*): staff drop carrier docs (plus an optional prior guide,
+// contribution sheet and logo) and fill an intake form; a draft run reads it all and returns open
+// questions, then a build (answers merged in) writes the full guide and a 2-page employee overview
+export type BenefitsGuideRole = "carrier" | "prior_guide" | "contributions" | "logo"
+
+export type BenefitsGuideAttachment = {
+  id: string
+  filename: string
+  role: BenefitsGuideRole
+  status: "processing" | "done" | "error"
+  error?: string
+  profile?: Omit<PolicyCheckProfile, "suggested_role">
+}
+
+export type BenefitsGuidePayBasis = "weekly" | "biweekly" | "semimonthly" | "monthly"
+
+export type BenefitsGuideIntake = {
+  employer_name?: string
+  employer_short?: string
+  plan_year?: string
+  open_enrollment?: string
+  effective_date?: string
+  enrollment_system?: string
+  enrollment_url?: string
+  company_id?: string
+  hr_contact?: string
+  agency_contact?: string
+  pay_basis?: BenefitsGuidePayBasis
+  employee_count?: number
+  include_notices?: boolean
+  medicare_creditable?: "yes" | "no" | "unknown"
+  plan_admin?: string
+  ein?: string
+  notes?: string
+}
+
+export type BenefitsGuideQuestion = {
+  id: string
+  topic: string
+  question: string
+  answer: string | null
+}
+
+export type BenefitsGuideEntry = {
+  id: string
+  client_name: string
+  status: "running" | "done" | "failed"
+  stage: "draft" | "built"
+  error?: string
+  prepared_by?: string | null
+  created_by: ProposalCreator
+  generated_at: string
+  finished_at?: string
+  sources: { id: string, filename: string, role: BenefitsGuideRole }[]
+  // Only returned to the person who started it
+  intake?: BenefitsGuideIntake
+  questions: BenefitsGuideQuestion[]
+  open_questions: number
+  flags: number
+  discrepancies: string[]
+  changes: string[]
+  files?: { guide: string, overview: string }
+  pages?: { guide: number, overview: number }
+  warnings: string[]
+  compliance_notice: string
+}
+
+export type BenefitsGuideGroup = {
+  prepared_by: string | null
+  guides: BenefitsGuideEntry[]
+}
+
+export type BenefitsGuideManifest = {
+  viewer_sub: string
+  groups: BenefitsGuideGroup[]
+}
+
+export type BenefitsGuideScope = ProposalScope
+
+export type BenefitsGuideChatMessage = RenewalSummaryChatMessage
+export type BenefitsGuideChatTurn = RenewalSummaryChatTurn & { guide_id: string | null }
+
 export type JobRun = {
   started_at: string
   finished_at: string
@@ -452,6 +537,7 @@ export type DownloadTool =
   | "policy-check"
   | "coverage-comparison"
   | "coverage-gap"
+  | "benefits-guide"
   | "pl-renewal-summary"
   | "download-report"
 

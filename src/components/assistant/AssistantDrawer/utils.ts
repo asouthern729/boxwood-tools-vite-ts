@@ -34,6 +34,8 @@ export const TOOL_PATHS = new Set([
   "personal/download-change-report",
   "personal/premium-change-tool",
   "personal/renewal-summary",
+  "benefits",
+  "benefits/benefits-guide",
 ])
 
 export const toolLinkPath = (href?: string) => {

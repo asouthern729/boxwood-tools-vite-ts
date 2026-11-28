@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react"
 import { NavLink, useLocation } from "react-router"
 import { AnimatePresence, MotionConfig, motion } from "framer-motion"
-import { teamNavDescriptions } from "@components/team/containers/TeamContainer/utils"
+import { teamNavDescriptions, sectionOf } from "@components/team/containers/TeamContainer/utils"
 import { useHandleToolName, useToolJobStatuses } from "./hooks"
 import { useIsSignedIn } from "@components/layout/LogoutButton/hooks"
 import { useAssistant } from "@components/assistant/AssistantContext"
@@ -209,9 +209,7 @@ const ClockIcon = () => (
 export const ToolNavLinks = () => {
   const { pathname } = useLocation()
 
-  const descriptions = pathname.startsWith("/commercial") ?
-    teamNavDescriptions[0] :
-    teamNavDescriptions[1]
+  const descriptions = teamNavDescriptions[sectionOf(pathname)]
 
   return (
     <nav aria-label="Tool pages" className="mb-8 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">

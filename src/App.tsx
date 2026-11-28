@@ -11,6 +11,7 @@ import Login from "@pages/Login"
 import Home from "@pages/Home"
 import Commercial from "@pages/Commercial"
 import Personal from "@pages/Personal"
+import Benefits from "@pages/Benefits"
 import Tool from "@pages/Tool"
 import TeamContainer from "@components/team/containers/TeamContainer"
 
@@ -39,6 +40,10 @@ function App() {
               <Route path="download-change-report" element={<Tool />} />
               <Route path="premium-change-tool" element={<Tool />} />
               <Route path="renewal-summary" element={<Tool />} />
+            </Route>
+            <Route path="/benefits" element={<Benefits />}>
+              <Route index element={<TeamContainer />} />
+              <Route path="benefits-guide" element={<Tool />} />
             </Route>
           </Route>
         </Routes>

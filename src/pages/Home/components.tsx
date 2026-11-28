@@ -18,7 +18,7 @@ export const HomeBtns = () => (
             <SlideIn>
               <Link
                 to={to}
-                className="btn btn-lg join-item bg-neutral-content text-neutral w-50 hover:bg-neutral hover:text-neutral-content">
+                className="btn btn-lg join-item bg-neutral-content text-neutral w-28 sm:w-50 hover:bg-neutral hover:text-neutral-content">
                   {label}
               </Link>
             </SlideIn>

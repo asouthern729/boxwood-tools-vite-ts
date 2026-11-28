@@ -1031,6 +1031,166 @@ export const postCoverageGapChat = async (message: string, attachmentIds: string
   return await res.json()
 }
 
+const BENEFITS_GUIDE_BASE = `${ API_BASE }/benefits-guide`
+
+/**
+ * List Employee Benefits Guides grouped by creator, newest first; "mine" returns only the signed-in user's
+ *
+ * GET /benefits-guide/manifest?scope=mine
+ */
+export const getBenefitsGuideManifest = async (scope: AppTypes.BenefitsGuideScope): Promise<AppTypes.BenefitsGuideManifest> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/manifest?scope=${ scope }`)
+
+  if(!res.ok) throw new Error(`Failed to load benefits guides: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
+ * Upload one file into a labeled zone; a logo comes back "done" straight away with no profile
+ *
+ * POST /benefits-guide/attachments?name=sbc.pdf&role=carrier
+ */
+export const uploadBenefitsGuideAttachment = async (file: File, role: AppTypes.BenefitsGuideRole): Promise<AppTypes.BenefitsGuideAttachment> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/attachments?name=${ encodeURIComponent(file.name) }&role=${ role }`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Upload failed")
+
+  return await res.json()
+}
+
+/**
+ * GET /benefits-guide/attachments/:id
+ */
+export const getBenefitsGuideAttachment = async (id: string): Promise<AppTypes.BenefitsGuideAttachment> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/attachments/${ encodeURIComponent(id) }`)
+
+  if(!res.ok) throw new Error(`Failed to load attachment: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
+ * DELETE /benefits-guide/attachments/:id (409 once it's part of a guide; the guide owns it then)
+ */
+export const deleteBenefitsGuideAttachment = async (id: string): Promise<void> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/attachments/${ encodeURIComponent(id) }`, {
+    method: "DELETE",
+  })
+
+  if(!res.ok && res.status !== 404) throw await errorFrom(res, "Failed to remove attachment")
+}
+
+/**
+ * Start the draft run: reads every file and the intake, and comes back with open questions
+ *
+ * POST /benefits-guide/guides
+ */
+export const createBenefitsGuide = async (attachmentIds: string[], intake: AppTypes.BenefitsGuideIntake): Promise<AppTypes.BenefitsGuideEntry> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/guides`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ attachment_ids: attachmentIds, intake }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to start the draft")
+
+  return await res.json()
+}
+
+/**
+ * Save answers without building; merged into the stored ones ("" clears one). 409 while running
+ *
+ * PATCH /benefits-guide/guides/:id/answers
+ */
+export const saveBenefitsGuideAnswers = async (id: string, answers: Record<string, string>): Promise<AppTypes.BenefitsGuideEntry> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/guides/${ encodeURIComponent(id) }/answers`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to save answers")
+
+  return await res.json()
+}
+
+/**
+ * Merge the answers and build (or rebuild) both Word docs; empty answers build with [CONFIRM] flags. 409 while running
+ *
+ * POST /benefits-guide/guides/:id/build
+ */
+export const buildBenefitsGuide = async (id: string, answers: Record<string, string>): Promise<AppTypes.BenefitsGuideEntry> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/guides/${ encodeURIComponent(id) }/build`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to start the build")
+
+  return await res.json()
+}
+
+/**
+ * DELETE /benefits-guide/guides/:id
+ */
+export const deleteBenefitsGuide = async (id: string): Promise<void> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/guides/${ encodeURIComponent(id) }`, {
+    method: "DELETE",
+  })
+
+  if(!res.ok && res.status !== 404) throw await errorFrom(res, "Failed to delete benefits guide")
+}
+
+/**
+ * GET /benefits-guide/files/Acme_Benefits_Guide_2027.docx (?preview=1 keeps it off the download count)
+ */
+export const getBenefitsGuideFileBlob = async (filename: string, preview = false): Promise<Blob> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/files/${ encodeURIComponent(filename) }${ preview ? "?preview=1" : "" }`)
+
+  if(!res.ok) throw new Error(`Failed to load benefits guide file: HTTP ${ res.status }`)
+
+  return await res.blob()
+}
+
+export const downloadBenefitsGuideFile = async (filename: string): Promise<void> => {
+  triggerBlobDownload(await getBenefitsGuideFileBlob(filename), filename)
+}
+
+/**
+ * GET /benefits-guide/files/Acme_Benefits_Guide_2027.docx/pdf
+ */
+export const downloadBenefitsGuidePdf = async (filename: string): Promise<void> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/files/${ encodeURIComponent(filename) }/pdf`)
+
+  if(!res.ok) throw await errorFrom(res, "Failed to download benefits guide PDF")
+
+  triggerBlobDownload(await res.blob(), filename.replace(/\.docx$/i, ".pdf"))
+}
+
+/**
+ * One turn of the Benefits Guide chat with the staged file ids and the intake so far; it may start a
+ * draft, answer questions or start a build, and names that guide in guide_id
+ *
+ * POST /benefits-guide/chat
+ */
+export const postBenefitsGuideChat = async (message: string, attachmentIds: string[], intake: AppTypes.BenefitsGuideIntake, sessionId: string | undefined): Promise<AppTypes.BenefitsGuideChatTurn> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, session_id: sessionId, attachment_ids: attachmentIds, intake }),
+  })
+
+  if(!res.ok) throw new Error(`Failed to send chat message: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
 /**
  * Status of scheduled cron jobs, in the order requested
  *
