@@ -2,13 +2,13 @@ import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
 import { useHandleChatScrolling } from "@utils/hooks"
 import { useDownloadBenefitsGuideFile, useDownloadBenefitsGuidePdf, useDeleteBenefitsGuide, usePreviewBenefitsGuideFile, useHandleChatPanel, useHandleGuideList, useHandleGuideSection, useHandleConfirmButton, useAnnounceReadErrors, useAnnounceReadDone, useGuideAnswers, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, LEAVE_IT_OUT, isHeld, ZONES, INTAKE_FIELDS, CONTACT_FIELDS, CONTACT_PARTS, contactPartError, formatPhone, PLAN_YEAR_OTHER, planYearOptions, intakeCounts, calendarPlanYear, outsidePlanYear, openEnrollmentInvalid, dayAfter, GUIDE_ORDER_OPTIONS, ROLE_LABELS, clientName, filterGuides, formatTimestamp, countsSummary, groupByTopic, profileSummary } from "./utils"
+import { AVAILABLE_MCP_TOOLS, EMPTY_ROW, LEAVE_IT_OUT, isHeld, ZONES, INTAKE_FIELDS, CONTACT_FIELDS, CONTACT_PARTS, contactPartError, formatPhone, PLAN_YEAR_OTHER, planYearOptions, intakeCounts, calendarPlanYear, outsidePlanYear, openEnrollmentInvalid, dayAfter, GUIDE_ORDER_OPTIONS, ROLE_LABELS, clientName, filterGuides, formatTimestamp, countsSummary, groupByTopic, profileSummary } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
 
 // Types
 import type * as AppTypes from "@context/App/types"
 import type { BenefitsGuideChat, BenefitsFiles, StagedFile, FocusSignal } from "./hooks"
-import type { ZoneConfig, IntakeField, IntakeKeyName, FieldSource } from "./utils"
+import type { ZoneConfig, IntakeField, IntakeKeyName, FieldSource, ContactRow } from "./utils"
 
 // Components
 import ChatHeader from "@components/team/utils/ChatHeader"
@@ -275,7 +275,7 @@ const IntakeForm = ({ staged }: IntakeFormProps) => {
 
 // "9 of 15 filled · 7 from your files", or that the files are still being read
 const IntakeSummary = ({ staged }: IntakeFormProps) => {
-  const { filled, total, fromFiles } = intakeCounts(staged.intake.values, staged.sources)
+  const { filled, total, fromFiles } = intakeCounts(staged.intake, staged.sources)
 
   return (
     <span className="flex items-center gap-1.5 text-xs text-base-content/60">
@@ -327,12 +327,15 @@ type IntakeInputProps = {
 }
 
 const IntakeInput = ({ field, staged }: IntakeInputProps) => {
-  const wide = field.kind === "textarea" || field.kind === "contact" ? "sm:col-span-2 lg:col-span-3" : ""
+  const wide = ["textarea", "contact", "people", "staff"].includes(field.kind) ? "sm:col-span-2 lg:col-span-3" : ""
   const inputId = `benefits-intake-${ field.key }`
 
   return (
     <div className={`flex flex-col gap-1 ${ wide }`}>
-      <label htmlFor={inputId} className="text-xs font-medium text-base-content/70">{field.label}</label>
+      <label htmlFor={inputId} className="text-xs font-medium text-base-content/70">
+        {field.label}
+        {field.hint && <span className="ml-1.5 font-normal text-base-content/50 italic">{field.hint}</span>}
+      </label>
       <IntakeControl
         id={inputId}
         field={field}
@@ -360,6 +363,19 @@ const IntakeControl = ({ id, field, staged }: { id: string, field: IntakeField, 
       id={id}
       field={field.key as ContactFieldKey}
       label={field.label}
+      staged={staged} />
+  )
+
+  if(field.kind === "people") return (
+    <PeopleInputs
+      id={id}
+      label={field.label}
+      staged={staged} />
+  )
+
+  if(field.kind === "staff") return (
+    <StaffPicker
+      id={id}
       staged={staged} />
   )
 
@@ -455,23 +471,23 @@ const CONTACT_INPUTS: { part: typeof CONTACT_PARTS[number], type: string, placeh
   { part: "email", type: "email", placeholder: "Email", autoComplete: "off" },
 ]
 
-type ContactInputsProps = {
-  id: string
-  field: ContactFieldKey
+type RowInputsProps = {
+  id?: string
   label: string
-  staged: BenefitsFiles
+  row: ContactRow
+  // A bad value the files filled is marked up front; :user-invalid only fires once someone edits the box
+  markBad: boolean
+  onChange: (part: typeof CONTACT_PARTS[number], value: string) => void
 }
 
 // Name, phone and email side by side; all optional. A bad phone or email holds up Draft; its amber border
-// and message show (:user-invalid) once the box has been left, not while it's being typed in
-const ContactInputs = ({ id, field, label, staged }: ContactInputsProps) => (
-  <div className="grid items-start gap-1.5 sm:grid-cols-3">
+// and message show once the box has been left, not while it's being typed in
+const RowInputs = ({ id, label, row, markBad, onChange }: RowInputsProps) => (
+  <div className="grid flex-1 items-start gap-1.5 sm:grid-cols-3">
     {CONTACT_INPUTS.map(({ part, type, placeholder, autoComplete }) => {
-      const key = `${ field }_${ part }` as const
-      const value = staged.intake.values[key] ?? ""
+      const value = row[part]
       const error = contactPartError(part, value)
-      // :user-invalid only fires after someone edits the box, so a bad value the files filled is marked up front
-      const filledBad = !!error && !(key in staged.typed)
+      const filledBad = !!error && markBad
 
       return (
         <div key={part} className="flex flex-col">
@@ -482,8 +498,8 @@ const ContactInputs = ({ id, field, label, staged }: ContactInputsProps) => (
             aria-label={`${ label } ${ part }`}
             autoComplete={autoComplete}
             value={value}
-            onChange={(e) => staged.setIntakeValue(key, e.target.value)}
-            onBlur={part === "phone" ? () => staged.setIntakeValue(key, formatPhone(value)) : undefined}
+            onChange={(e) => onChange(part, e.target.value)}
+            onBlur={part === "phone" ? () => onChange(part, formatPhone(value)) : undefined}
             placeholder={placeholder}
             className={`${ inputClass } peer user-invalid:border-2 user-invalid:border-warning ${ filledBad ? "border-2 border-warning" : "" }`} />
           <p className={`mt-1 text-xs text-warning peer-user-invalid:block ${ filledBad ? "block" : "hidden" }`}>{error}</p>
@@ -492,6 +508,149 @@ const ContactInputs = ({ id, field, label, staged }: ContactInputsProps) => (
     })}
   </div>
 )
+
+type ContactInputsProps = {
+  id: string
+  field: ContactFieldKey
+  label: string
+  staged: BenefitsFiles
+}
+
+// One contact kept in three flat keys (the plan administrator)
+const ContactInputs = ({ id, field, label, staged }: ContactInputsProps) => {
+  const { values } = staged.intake
+  const row = { name: values[`${ field }_name`] ?? "", phone: values[`${ field }_phone`] ?? "", email: values[`${ field }_email`] ?? "" }
+  const markBad = CONTACT_PARTS.every((part) => !(`${ field }_${ part }` in staged.typed))
+
+  return (
+    <RowInputs
+      id={id}
+      label={label}
+      row={row}
+      markBad={markBad}
+      onChange={(part, value) => staged.setIntakeValue(`${ field }_${ part }`, value)} />
+  )
+}
+
+type PeopleInputsProps = {
+  id: string
+  label: string
+  staged: BenefitsFiles
+}
+
+// The employer's people, one row each, with "+ Add person"; the first row can be cleared but not removed
+const PeopleInputs = ({ id, label, staged }: PeopleInputsProps) => {
+  const rows = staged.intake.hr
+  const setRow = (i: number, part: typeof CONTACT_PARTS[number], value: string) =>
+    staged.setHrRows(rows.map((row, j) => (j === i ? { ...row, [part]: value } : row)))
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {rows.map((row, i) => (
+        <div key={i} className="flex items-start gap-1.5">
+          <RowInputs
+            id={i === 0 ? id : undefined}
+            label={`${ label } ${ i + 1 }`}
+            row={row}
+            markBad={!staged.hrTouched}
+            onChange={(part, value) => setRow(i, part, value)} />
+          <RemoveRowButton
+            visible={rows.length > 1}
+            label={`Remove ${ row.name || `person ${ i + 1 }` }`}
+            onClick={() => staged.setHrRows(rows.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      <AddRowButton
+        label="+ Add person"
+        onClick={() => staged.setHrRows([...rows, EMPTY_ROW])} />
+    </div>
+  )
+}
+
+// One select per Boxwood person picked, with their phone and email from AMS360 shown underneath
+const StaffPicker = ({ id, staged }: { id: string, staged: BenefitsFiles }) => {
+  const { staff, staffError, boxwoodCodes } = staged
+
+  if(staffError) return (
+    <span className="text-xs text-base-content/60 italic">Couldn't load the Boxwood staff list. The draft will ask who to list.</span>
+  )
+
+  // Always at least one select, so there's something to pick from
+  const rows = boxwoodCodes.length > 0 ? boxwoodCodes : [""]
+  const setRow = (i: number, code: string) => staged.setBoxwood(rows.map((c, j) => (j === i ? code : c)).filter(Boolean))
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {rows.map((code, i) => {
+        const member = staff.find((m) => m.empcode === code)
+        const taken = new Set(rows.filter((c, j) => c && j !== i))
+
+        return (
+          <div key={`${ code }-${ i }`} className="flex items-start gap-1.5">
+            <div className="flex flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+              <select
+                id={i === 0 ? id : undefined}
+                aria-label={`Boxwood contact ${ i + 1 }`}
+                value={code}
+                onChange={(e) => setRow(i, e.target.value)}
+                className="select select-bordered select-sm w-full sm:max-w-xs">
+                  <option value="">{staff.length === 0 ? "Loading staff…" : "Choose a Boxwood contact"}</option>
+                  {staff.filter((m) => !taken.has(m.empcode)).map((m) => (
+                    <option key={m.empcode} value={m.empcode}>{m.title ? `${ m.name } — ${ m.title }` : m.name}</option>
+                  ))}
+              </select>
+              <StaffDetails member={member} />
+            </div>
+            <RemoveRowButton
+              visible={rows.length > 1}
+              label={`Remove ${ member?.name ?? `contact ${ i + 1 }` }`}
+              onClick={() => staged.setBoxwood(rows.filter((_, j) => j !== i).filter(Boolean))} />
+          </div>
+        )
+      })}
+      <AddRowButton
+        label="+ Add Boxwood contact"
+        visible={rows.every(Boolean) && rows.length < staff.length}
+        onClick={() => staged.setBoxwood([...rows, ""])} />
+    </div>
+  )
+}
+
+const StaffDetails = ({ member }: { member?: AppTypes.BenefitsGuideStaffMember }) => {
+  if(!member) return null
+
+  return (
+    <span className="truncate text-xs text-base-content/60">{[member.phone, member.email].filter(Boolean).join(" · ")}</span>
+  )
+}
+
+const RemoveRowButton = ({ visible, label, onClick }: { visible: boolean, label: string, onClick: () => void }) => {
+  if(!visible) return null
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="btn btn-ghost btn-sm btn-square shrink-0 opacity-60 hover:opacity-100">
+        ✕
+    </button>
+  )
+}
+
+const AddRowButton = ({ label, visible = true, onClick }: { label: string, visible?: boolean, onClick: () => void }) => {
+  if(!visible) return null
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="btn btn-ghost btn-xs self-start text-primary hover:bg-secondary hover:text-white">
+        {label}
+    </button>
+  )
+}
 
 type PlanYearOtherProps = {
   visible: boolean

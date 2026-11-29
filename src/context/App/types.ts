@@ -476,6 +476,11 @@ export type BenefitsGuideSuggestion<T> = {
 
 export type BenefitsGuideContact = { name?: string, phone?: string, email?: string }
 
+// GET /benefits-guide/boxwood-staff: active Boxwood employees for the Boxwood contact picker; `me` is the
+// signed-in user's empcode when they're on the list
+export type BenefitsGuideStaffMember = { empcode: string, name: string, title: string | null, phone: string | null, email: string }
+export type BenefitsGuideStaff = { staff: BenefitsGuideStaffMember[], me: string | null }
+
 export type BenefitsGuideIntakeSuggestions = {
   suggestions: {
     employer_name?: BenefitsGuideSuggestion<string>
@@ -486,8 +491,9 @@ export type BenefitsGuideIntakeSuggestions = {
     enrollment_url?: BenefitsGuideSuggestion<string>
     company_id?: BenefitsGuideSuggestion<string>
     ein?: BenefitsGuideSuggestion<string>
-    hr_contact?: BenefitsGuideSuggestion<BenefitsGuideContact>
-    agency_contact?: BenefitsGuideSuggestion<BenefitsGuideContact>
+    // One person, or several when last year's guide listed more
+    hr_contact?: BenefitsGuideSuggestion<BenefitsGuideContact | BenefitsGuideContact[]>
+    agency_contact?: BenefitsGuideSuggestion<BenefitsGuideContact | BenefitsGuideContact[]>
     plan_admin?: BenefitsGuideSuggestion<BenefitsGuideContact>
     pay_basis?: BenefitsGuideSuggestion<BenefitsGuidePayBasis>
     employee_count?: BenefitsGuideSuggestion<number>

@@ -5,13 +5,13 @@ import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from "@context/App/AppActions"
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
-import { sortGuides, hasRunningGuide, clientName, intakePayload, suggestedIntake, fieldValueKeys, openEnrollmentInvalid, contactsInvalid, effectiveDateForPlanYear, EMPTY_INTAKE, ZONES } from "./utils"
+import { sortGuides, hasRunningGuide, clientName, intakePayload, suggestedIntake, fieldValueKeys, matchStaff, EMPTY_ROW, openEnrollmentInvalid, contactsInvalid, effectiveDateForPlanYear, EMPTY_INTAKE, ZONES } from "./utils"
 
 // Types
 import type { QueryClient } from "@tanstack/react-query"
 import type * as AppTypes from "@context/App/types"
 import type { ChatAttachment } from "@components/team/utils/ChatInput/types"
-import type { IntakeDraft, IntakeKeyName, IntakeField, SuggestedIntake } from "./utils"
+import type { IntakeDraft, IntakeView, IntakeKeyName, IntakeField, SuggestedIntake, ContactRow } from "./utils"
 
 const MANIFEST_QUERY_KEY = ["benefits-guide-manifest"]
 const CHAT_SESSION_KEY = "boxwood_benefits_guide_chat_session"
@@ -170,10 +170,31 @@ export const useBenefitsFiles = () => {
 
   const readyIds = allFiles.filter((f) => f.id && f.status !== "error").map((f) => f.id!)
 
-  const intake: IntakeDraft = { ...typed, values: { ...suggested.values, ...typed.values } }
+  // Boxwood staff for the picker. Until someone picks, it shows the people last year's guide named (if
+  // they still work here), otherwise whoever is signed in
+  const { data: staffData, isError: staffError } = useQuery({
+    queryKey: ["benefits-boxwood-staff"],
+    queryFn: AppActions.getBenefitsGuideBoxwoodStaff,
+    staleTime: Infinity,
+    retry: false,
+  })
+  const staff = staffData?.staff ?? []
+  const suggestedBoxwood = matchStaff(suggested.boxwood, staff)
+  const boxwoodCodes = typed.boxwood ?? (suggestedBoxwood.length > 0 ? suggestedBoxwood : staffData?.me ? [staffData.me] : [])
+  const hrRows = typed.hr ?? (suggested.hr.length > 0 ? suggested.hr : [EMPTY_ROW])
+
+  const intake: IntakeView = {
+    values: { ...suggested.values, ...typed.values },
+    include_notices: typed.include_notices,
+    hr: hrRows,
+    boxwood: boxwoodCodes.map((code) => staff.find((member) => member.empcode === code)).filter((m): m is AppTypes.BenefitsGuideStaffMember => !!m),
+  }
 
   // A field's source note only shows while nothing in it has been typed over
-  const untouched = (field: IntakeField["key"]) => fieldValueKeys(field).every((key) => !(key in typed.values))
+  const untouched = (field: IntakeField["key"]) =>
+    field === "hr_contact" ? !typed.hr :
+    field === "agency_contact" ? !typed.boxwood && suggestedBoxwood.length > 0 :
+    fieldValueKeys(field).every((key) => !(key in typed.values))
   const sources = Object.fromEntries(Object.entries(suggested.sources).filter(([field]) => untouched(field as IntakeField["key"]))) as SuggestedIntake["sources"]
   const unconfirmed = Object.entries(sources).filter(([, source]) => source?.role === "prior_guide").map(([field]) => field)
   const payload = () => intakePayload(intake, unconfirmed)
@@ -193,12 +214,16 @@ export const useBenefitsFiles = () => {
   const setIncludeNotices = (include: boolean) =>
     setTyped((prev) => ({ ...prev, include_notices: include }))
 
+  // Editing either list takes it over from the files from then on
+  const setHrRows = (rows: ContactRow[]) => setTyped((prev) => ({ ...prev, hr: rows }))
+  const setBoxwood = (codes: string[]) => setTyped((prev) => ({ ...prev, boxwood: codes }))
+
   const busy = files.some((f) => f.status === "uploading" || f.status === "processing")
   const hasCarrier = files.some((f) => f.role === "carrier" && f.status === "done")
-  const intakeInvalid = openEnrollmentInvalid(intake.values) || contactsInvalid(intake.values)
+  const intakeInvalid = openEnrollmentInvalid(intake.values) || contactsInvalid(intake)
   const canDraft = hasCarrier && !busy && !intakeInvalid
 
-  return { files: allFiles, addFiles, remove, release, intake, typed: typed.values, sources, reading, payload, setIntakeValue, setPlanYear, setIncludeNotices, readyIds, busy, canDraft, hasCarrier, intakeInvalid }
+  return { files: allFiles, addFiles, remove, release, intake, typed: typed.values, hrTouched: !!typed.hr, boxwoodCodes, staff, staffError, sources, reading, payload, setIntakeValue, setPlanYear, setIncludeNotices, setHrRows, setBoxwood, readyIds, busy, canDraft, hasCarrier, intakeInvalid }
 }
 
 export type BenefitsFiles = ReturnType<typeof useBenefitsFiles>

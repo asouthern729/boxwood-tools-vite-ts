@@ -1099,6 +1099,19 @@ export const getBenefitsGuideIntakeSuggestions = async (ids: string[]): Promise<
 }
 
 /**
+ * Active Boxwood staff for the Boxwood contact picker, and which of them is signed in
+ *
+ * GET /benefits-guide/boxwood-staff
+ */
+export const getBenefitsGuideBoxwoodStaff = async (): Promise<AppTypes.BenefitsGuideStaff> => {
+  const res = await authorizedFetch(`${ BENEFITS_GUIDE_BASE }/boxwood-staff`)
+
+  if(!res.ok) throw new Error(`Failed to load Boxwood staff: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
  * Start the draft run: reads every file and the intake, and comes back with open questions
  *
  * POST /benefits-guide/guides
