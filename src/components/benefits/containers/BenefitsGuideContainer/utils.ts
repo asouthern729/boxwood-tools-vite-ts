@@ -369,6 +369,10 @@ const hasValue = (view: IntakeView, field: IntakeField["key"]) => {
   return fieldValueKeys(field).some((key) => !!values[key]?.trim())
 }
 
+// A Boxwood person from last year's guide, standing in for a staff record when the staff list can't load
+export const asStaffMember = (row: ContactRow): AppTypes.BenefitsGuideStaffMember =>
+  ({ empcode: "", name: row.name, title: null, phone: row.phone || null, email: row.email })
+
 // Boxwood names from last year's guide, matched to current staff by name (titles and case ignored);
 // anyone who's left is dropped
 export const matchStaff = (rows: ContactRow[], staff: AppTypes.BenefitsGuideStaffMember[]) => {

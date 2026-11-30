@@ -5,7 +5,7 @@ import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from "@context/App/AppActions"
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
-import { sortGuides, hasRunningGuide, clientName, intakePayload, suggestedIntake, fieldValueKeys, matchStaff, EMPTY_ROW, openEnrollmentInvalid, contactsInvalid, effectiveDateForPlanYear, EMPTY_INTAKE, ZONES } from "./utils"
+import { sortGuides, hasRunningGuide, clientName, intakePayload, suggestedIntake, fieldValueKeys, matchStaff, asStaffMember, EMPTY_ROW, openEnrollmentInvalid, contactsInvalid, effectiveDateForPlanYear, EMPTY_INTAKE, ZONES } from "./utils"
 
 // Types
 import type { QueryClient } from "@tanstack/react-query"
@@ -172,7 +172,7 @@ export const useBenefitsFiles = () => {
 
   // Boxwood staff for the picker. Until someone picks, it shows the people last year's guide named (if
   // they still work here), otherwise whoever is signed in
-  const { data: staffData, isError: staffError } = useQuery({
+  const { data: staffData, isError: staffError, isPending: staffLoading } = useQuery({
     queryKey: ["benefits-boxwood-staff"],
     queryFn: AppActions.getBenefitsGuideBoxwoodStaff,
     staleTime: Infinity,
@@ -187,7 +187,8 @@ export const useBenefitsFiles = () => {
     values: { ...suggested.values, ...typed.values },
     include_notices: typed.include_notices,
     hr: hrRows,
-    boxwood: boxwoodCodes.map((code) => staff.find((member) => member.empcode === code)).filter((m): m is AppTypes.BenefitsGuideStaffMember => !!m),
+    // If the staff list can't load, last year's Boxwood people go out as the files gave them
+    boxwood: staffError ? suggested.boxwood.map(asStaffMember) : boxwoodCodes.map((code) => staff.find((member) => member.empcode === code)).filter((m): m is AppTypes.BenefitsGuideStaffMember => !!m),
   }
 
   // A field's source note only shows while nothing in it has been typed over
@@ -223,7 +224,7 @@ export const useBenefitsFiles = () => {
   const intakeInvalid = openEnrollmentInvalid(intake.values) || contactsInvalid(intake)
   const canDraft = hasCarrier && !busy && !intakeInvalid
 
-  return { files: allFiles, addFiles, remove, release, intake, typed: typed.values, hrTouched: !!typed.hr, boxwoodCodes, staff, staffError, sources, reading, payload, setIntakeValue, setPlanYear, setIncludeNotices, setHrRows, setBoxwood, readyIds, busy, canDraft, hasCarrier, intakeInvalid }
+  return { files: allFiles, addFiles, remove, release, intake, typed: typed.values, hrTouched: !!typed.hr, boxwoodCodes, staff, staffError, staffLoading, sources, reading, payload, setIntakeValue, setPlanYear, setIncludeNotices, setHrRows, setBoxwood, readyIds, busy, canDraft, hasCarrier, intakeInvalid }
 }
 
 export type BenefitsFiles = ReturnType<typeof useBenefitsFiles>

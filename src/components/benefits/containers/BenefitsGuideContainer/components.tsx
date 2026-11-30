@@ -569,10 +569,14 @@ const PeopleInputs = ({ id, label, staged }: PeopleInputsProps) => {
 
 // One select per Boxwood person picked, with their phone and email from AMS360 shown underneath
 const StaffPicker = ({ id, staged }: { id: string, staged: BenefitsFiles }) => {
-  const { staff, staffError, boxwoodCodes } = staged
+  const { staff, staffError, staffLoading, boxwoodCodes } = staged
 
   if(staffError) return (
-    <span className="text-xs text-base-content/60 italic">Couldn't load the Boxwood staff list. The draft will ask who to list.</span>
+    <span className="text-xs text-base-content/60 italic">
+      {staged.intake.boxwood.length > 0 ?
+        `Couldn't load the Boxwood staff list, so last year's contacts will be used: ${ staged.intake.boxwood.map((m) => m.name).join(", ") }.` :
+        "Couldn't load the Boxwood staff list. The draft will ask who to list."}
+    </span>
   )
 
   // Always at least one select, so there's something to pick from
@@ -586,7 +590,7 @@ const StaffPicker = ({ id, staged }: { id: string, staged: BenefitsFiles }) => {
         const taken = new Set(rows.filter((c, j) => c && j !== i))
 
         return (
-          <div key={`${ code }-${ i }`} className="flex items-start gap-1.5">
+          <div key={i} className="flex items-start gap-1.5">
             <div className="flex flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
               <select
                 id={i === 0 ? id : undefined}
@@ -594,7 +598,7 @@ const StaffPicker = ({ id, staged }: { id: string, staged: BenefitsFiles }) => {
                 value={code}
                 onChange={(e) => setRow(i, e.target.value)}
                 className="select select-bordered select-sm w-full sm:max-w-xs">
-                  <option value="">{staff.length === 0 ? "Loading staff…" : "Choose a Boxwood contact"}</option>
+                  <option value="">{staffLoading ? "Loading staff…" : staff.length === 0 ? "No active staff found" : "Choose a Boxwood contact"}</option>
                   {staff.filter((m) => !taken.has(m.empcode)).map((m) => (
                     <option key={m.empcode} value={m.empcode}>{m.title ? `${ m.name } — ${ m.title }` : m.name}</option>
                   ))}
