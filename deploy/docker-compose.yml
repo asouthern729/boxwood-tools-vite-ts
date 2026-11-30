@@ -1,6 +1,6 @@
 services:
   boxwood-tools:
-    image: ghcr.io/asouthern729/boxwood-tools-vite-ts:1.1.0
+    image: ghcr.io/asouthern729/boxwood-tools-vite-ts:1.1.1
     container_name: boxwood-tools
     restart: unless-stopped
     ports:
@@ -19,7 +19,7 @@ services:
       timeout: 3s
       retries: 3
   boxwood-mcp:
-    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.7
+    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.8
     container_name: boxwood-mcp
     restart: unless-stopped
     network_mode: host
@@ -62,7 +62,7 @@ services:
       - no-new-privileges:true
     mem_limit: 512m
   boxwood-jobs:
-    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.7
+    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.8
     container_name: boxwood-jobs
     restart: unless-stopped
     command: ["supercronic", "/app/cron/crontab"]
