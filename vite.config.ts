@@ -32,7 +32,7 @@ export default defineConfig(() => {
     base: APP_BASE.endsWith('/') ? APP_BASE : `${APP_BASE}/`,
     plugins: [react(), tailwindcss()],
     server: {
-      host: true,
+      host: '127.0.0.1',
       allowedHosts: ['mcp.boxwoodins.com', 'build.tyneside.io'],
       proxy,
       hmr,
