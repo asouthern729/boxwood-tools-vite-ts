@@ -1,6 +1,6 @@
 services:
   boxwood-tools:
-    image: ghcr.io/asouthern729/boxwood-tools-vite-ts:1.1.1
+    image: ghcr.io/asouthern729/boxwood-tools-vite-ts:1.1.2
     container_name: boxwood-tools
     restart: unless-stopped
     ports:
@@ -19,7 +19,7 @@ services:
       timeout: 3s
       retries: 3
   boxwood-mcp:
-    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.8
+    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.9
     container_name: boxwood-mcp
     restart: unless-stopped
     network_mode: host
@@ -61,8 +61,14 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 512m
+    # The slim image has no wget or curl, so Node's fetch does the probe against the app's /healthz.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch(`http://127.0.0.1:$${process.env.PORT || 3000}/healthz`).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
   boxwood-jobs:
-    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.8
+    image: ghcr.io/asouthern729/boxwood-mcp-ts:1.1.9
     container_name: boxwood-jobs
     restart: unless-stopped
     command: ["supercronic", "/app/cron/crontab"]
