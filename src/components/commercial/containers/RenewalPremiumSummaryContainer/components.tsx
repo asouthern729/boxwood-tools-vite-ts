@@ -2,7 +2,7 @@ import trashIcon from "@assets/icons/trash/trash.svg"
 import * as AppActions from "@context/App/AppActions"
 import { useHandleChatScrolling, useDocumentParam, useMissingDocumentNotice, documentId } from "@utils/hooks"
 import { useDownloadRenewalPremiumSummaryFile, useDeleteRenewalPremiumSummaryFile, useRenewalPremiumSummaryPreviewBlob, useDocumentEntry, useHandleChatPanel, useHandleCsrGroupList, useHandleCsrSection, useHandleConfirmButton } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, formatTimestamp, extractKeyPremiumRows, formatCurrency, formatPercentChange, type PremiumSummaryRow } from "./utils"
+import { AVAILABLE_MCP_TOOLS, formatTimestamp, extractPremiumSummaryTable, formatCurrency, formatPercentChange, type PremiumSummaryRow, type PremiumTotals } from "./utils"
 
 // Types
 import type * as AppTypes from "@context/App/types"
@@ -421,7 +421,7 @@ export const DocumentPreview = ({ groups }: { groups: AppTypes.RenewalPremiumSum
 }
 
 const PremiumSummaryTable = ({ workbook }: { workbook: WorkBook }) => {
-  const rows = extractKeyPremiumRows(workbook)
+  const { rows, totals } = extractPremiumSummaryTable(workbook)
 
   if(rows.length === 0) return (
     <p className="py-8 text-center text-base-content/70">Couldn't find a premium table in this workbook.</p>
@@ -446,9 +446,21 @@ const PremiumSummaryTable = ({ workbook }: { workbook: WorkBook }) => {
             row={row} />
         ))}
       </tbody>
+      {totals && <PremiumSummaryTotalRow totals={totals} />}
     </table>
   )
 }
+
+const PremiumSummaryTotalRow = ({ totals }: { totals: PremiumTotals }) => (
+  <tfoot>
+    <tr className="border-t-2 border-base-content/20 text-sm font-bold text-base-content">
+      <td colSpan={3}>Total Premium</td>
+      <td>{formatCurrency(totals.current)}</td>
+      <td>{formatCurrency(totals.renewal)}</td>
+      <td>{totals.percentChange !== null ? formatPercentChange(totals.percentChange) : "—"}</td>
+    </tr>
+  </tfoot>
+)
 
 const PremiumSummaryTableRow = ({ row }: { row: PremiumSummaryRow }) => (
   <tr>

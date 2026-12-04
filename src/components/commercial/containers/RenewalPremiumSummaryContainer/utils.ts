@@ -24,12 +24,33 @@ export type PremiumSummaryRow = {
   percentChange: number | null
 }
 
+export type PremiumTotals = {
+  current: number
+  renewal: number
+  percentChange: number | null
+}
+
+export type PremiumSummaryTable = {
+  rows: PremiumSummaryRow[]
+  // null unless the account has 2+ lines and every line has its renewal premium: a single line's
+  // total just repeats that line, and a total missing some renewals would understate the change.
+  totals: PremiumTotals | null
+}
+
+const numberOrNull = (v: unknown) => typeof v === "number" ? v : null
+
+// The template's own Percent Change formula: blank when Current is blank/0 or Renewal is blank.
+const percentChangeOf = (current: number | null, renewal: number | null) =>
+  current !== null && current !== 0 && renewal !== null ?
+    ((renewal - current) / current) * 100 :
+    null
+
 // Patrick's template (assets/templates/commercial-renewal-template.xlsx) is reused directly, so
 // the "Coverage"/"TOTAL PREMIUM" markers and B/C/D/E column positions are stable across accounts —
 // anchoring on that text rather than fixed row numbers survives minor template row shifts.
-export const extractKeyPremiumRows = (workbook: WorkBook): PremiumSummaryRow[] => {
+export const extractPremiumSummaryTable = (workbook: WorkBook): PremiumSummaryTable => {
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
-  if(!sheet?.["!ref"]) return []
+  if(!sheet?.["!ref"]) return { rows: [], totals: null }
 
   const range = utils.decode_range(sheet["!ref"])
   const cellAt = (r: number, col: string) => sheet[`${ col }${ r + 1 }`]?.v
@@ -41,28 +62,46 @@ export const extractKeyPremiumRows = (workbook: WorkBook): PremiumSummaryRow[] =
       break
     }
   }
-  if(headerRow === -1) return []
+  if(headerRow === -1) return { rows: [], totals: null }
+
+  const isTotalLabel = (r: number) => String(cellAt(r, "B") ?? "").trim().toLowerCase() === "total premium"
 
   const rows: PremiumSummaryRow[] = []
   for(let r = headerRow + 1; r <= range.e.r; r++) {
     const label = String(cellAt(r, "B") ?? "").trim()
-    if(!label || label.toLowerCase() === "total premium") break
+    if(!label || isTotalLabel(r)) break
 
     const [coverage, policyNumbers] = label.split(/ {2,}/)
-    const current = typeof cellAt(r, "C") === "number" ? cellAt(r, "C") as number : null
-    const renewal = typeof cellAt(r, "E") === "number" ? cellAt(r, "E") as number : null
+    const current = numberOrNull(cellAt(r, "C"))
+    const renewal = numberOrNull(cellAt(r, "E"))
     const carrier = String(cellAt(r, "D") ?? "").trim()
 
     if(current === null && renewal === null && !policyNumbers) continue
 
-    const percentChange = current !== null && current !== 0 && renewal !== null ?
-      ((renewal - current) / current) * 100 :
-      null
-
-    rows.push({ coverage: coverage ?? label, policyNumbers: policyNumbers ?? "", carrier, current, renewal, percentChange })
+    rows.push({ coverage: coverage ?? label, policyNumbers: policyNumbers ?? "", carrier, current, renewal, percentChange: percentChangeOf(current, renewal) })
   }
 
-  return rows
+  // Its own scan: the blank spare rows between the lines and TOTAL PREMIUM end the loop above first.
+  let totalRow = -1
+  for(let r = headerRow + 1; r <= range.e.r && totalRow === -1; r++) {
+    if(isTotalLabel(r)) totalRow = r
+  }
+  const workbookTotals = totalRow === -1 ? null : { current: numberOrNull(cellAt(totalRow, "C")), renewal: numberOrNull(cellAt(totalRow, "E")) }
+
+  return { rows, totals: premiumTotals(rows, workbookTotals) }
+}
+
+// Prefers the workbook's own TOTAL PREMIUM values so the preview matches the file. Those cells are
+// SUM formulas, and a workbook built by the MCP (ExcelJS) carries no calculated result for them
+// until someone saves it in Excel — then this applies the same SUM to the same lines instead.
+const premiumTotals = (rows: PremiumSummaryRow[], workbookTotals: { current: number | null; renewal: number | null } | null): PremiumTotals | null => {
+  if(rows.length < 2 || rows.some(row => row.renewal === null)) return null
+
+  const sum = (values: (number | null)[]) => values.reduce<number>((total, v) => total + (v ?? 0), 0)
+  const current = workbookTotals?.current ?? sum(rows.map(row => row.current))
+  const renewal = workbookTotals?.renewal ?? sum(rows.map(row => row.renewal))
+
+  return { current, renewal, percentChange: percentChangeOf(current, renewal) }
 }
 
 export const formatCurrency = (n: number) =>
