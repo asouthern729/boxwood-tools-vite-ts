@@ -1,6 +1,6 @@
 services:
   boxwood-tools:
-    image: ghcr.io/asouthern729/boxwood-tools-vite-ts:1.1.2
+    image: ghcr.io/asouthern729/boxwood-tools-vite-ts:1.1.3
     container_name: boxwood-tools
     restart: unless-stopped
     ports:
