@@ -101,7 +101,12 @@ const premiumTotals = (rows: PremiumSummaryRow[], workbookTotals: { current: num
 
   const sum = (values: (number | null)[]) => values.reduce<number>((total, v) => total + (v ?? 0), 0)
 
-  if(rows.some(row => row.renewal === null)) {
+  // A line with Current $0 is a policy with no premium in AMS360, so its renewal is expected to be
+  // $0 too: a blank Renewal there doesn't hold the total up (sum already counts it as 0). A blank
+  // Current still does. The line's own cells are unchanged.
+  const renewalPending = (row: PremiumSummaryRow) => row.renewal === null && row.current !== 0
+
+  if(rows.some(renewalPending)) {
     const current = rows.every(row => row.current !== null) ? workbookTotals?.current ?? sum(rows.map(row => row.current)) : null
     return { current, renewal: null, percentChange: null }
   }
