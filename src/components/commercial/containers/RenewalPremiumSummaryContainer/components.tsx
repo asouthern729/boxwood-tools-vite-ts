@@ -455,12 +455,22 @@ const PremiumSummaryTotalRow = ({ totals }: { totals: PremiumTotals }) => (
   <tfoot>
     <tr className="border-t-2 border-base-content/20 text-sm font-bold text-base-content">
       <td colSpan={3}>Total Premium</td>
-      <td>{formatCurrency(totals.current)}</td>
-      <td>{formatCurrency(totals.renewal)}</td>
+      <td>{totals.current !== null ? formatCurrency(totals.current) : "—"}</td>
+      <PremiumTotalRenewalCell renewal={totals.renewal} />
       <td>{totals.percentChange !== null ? formatPercentChange(totals.percentChange) : "—"}</td>
     </tr>
   </tfoot>
 )
+
+const PremiumTotalRenewalCell = ({ renewal }: { renewal: number | null }) => {
+  if(renewal === null) return (
+    <td className="font-normal text-base-content/60 italic">Renewals pending</td>
+  )
+
+  return (
+    <td>{formatCurrency(renewal)}</td>
+  )
+}
 
 const PremiumSummaryTableRow = ({ row }: { row: PremiumSummaryRow }) => (
   <tr>

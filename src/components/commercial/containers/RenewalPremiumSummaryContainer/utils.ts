@@ -24,16 +24,18 @@ export type PremiumSummaryRow = {
   percentChange: number | null
 }
 
+// renewal is null while any line still lacks its renewal premium: the row then shows
+// "Renewals pending" rather than a partial sum that would understate the change.
 export type PremiumTotals = {
-  current: number
-  renewal: number
+  current: number | null
+  renewal: number | null
   percentChange: number | null
 }
 
 export type PremiumSummaryTable = {
   rows: PremiumSummaryRow[]
-  // null unless the account has 2+ lines and every line has its renewal premium: a single line's
-  // total just repeats that line, and a total missing some renewals would understate the change.
+  // null only when there are no lines; otherwise always present, as a placeholder until every
+  // renewal is in (matches the CL Renewal Summary's Premium Summary page in boxwood-mcp-ts).
   totals: PremiumTotals | null
 }
 
@@ -95,9 +97,15 @@ export const extractPremiumSummaryTable = (workbook: WorkBook): PremiumSummaryTa
 // SUM formulas, and a workbook built by the MCP (ExcelJS) carries no calculated result for them
 // until someone saves it in Excel — then this applies the same SUM to the same lines instead.
 const premiumTotals = (rows: PremiumSummaryRow[], workbookTotals: { current: number | null; renewal: number | null } | null): PremiumTotals | null => {
-  if(rows.length < 2 || rows.some(row => row.renewal === null)) return null
+  if(rows.length === 0) return null
 
   const sum = (values: (number | null)[]) => values.reduce<number>((total, v) => total + (v ?? 0), 0)
+
+  if(rows.some(row => row.renewal === null)) {
+    const current = rows.every(row => row.current !== null) ? workbookTotals?.current ?? sum(rows.map(row => row.current)) : null
+    return { current, renewal: null, percentChange: null }
+  }
+
   const current = workbookTotals?.current ?? sum(rows.map(row => row.current))
   const renewal = workbookTotals?.renewal ?? sum(rows.map(row => row.renewal))
 
