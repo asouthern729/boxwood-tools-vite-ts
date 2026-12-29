@@ -606,9 +606,10 @@ export const postProposalChat = async (message: string, attachmentIds: string[],
   return await res.json()
 }
 
+// The message is for staff; `code` is the backend's error name, for callers that act on one
 const errorFrom = async (res: Response, fallback: string) => {
   const body = await res.json().catch(() => null)
-  return new Error(body?.error_description ?? `${ fallback }: HTTP ${ res.status }`)
+  return Object.assign(new Error(body?.error_description ?? `${ fallback }: HTTP ${ res.status }`), { code: body?.error as string | undefined })
 }
 
 /**
@@ -1024,6 +1025,184 @@ export const postCoverageGapChat = async (message: string, attachmentIds: string
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, attachment_ids: attachmentIds, account_notes: accountNotes || undefined, session_id: sessionId })
+  })
+
+  if(!res.ok) throw new Error(`Failed to send chat message: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+const AOR_PACKET_BASE = `${ API_BASE }/aor-packet`
+
+/**
+ * List AOR packets grouped by creator; "mine" returns only the signed-in user's
+ *
+ * GET /aor-packet/manifest?scope=mine
+ */
+export const getAorPacketManifest = async (scope: AppTypes.AorPacketScope): Promise<AppTypes.AorPacketManifest> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/manifest?scope=${ scope }`)
+
+  if(!res.ok) throw new Error(`Failed to load AOR packets: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
+ * Upload a policy, dec page or quote (raw bytes, not multipart); the server reads it in the background
+ *
+ * POST /aor-packet/attachments?name=dec.pdf
+ */
+export const uploadAorPacketAttachment = async (file: File): Promise<AppTypes.AorPacketAttachment> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/attachments?name=${ encodeURIComponent(file.name) }`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  })
+
+  if(res.status === 413) throw new Error("File is too large (24 MB max).")
+  if(!res.ok) throw await errorFrom(res, "Failed to upload file")
+
+  return await res.json()
+}
+
+/**
+ * GET /aor-packet/attachments/:id
+ */
+export const getAorPacketAttachment = async (id: string): Promise<AppTypes.AorPacketAttachment> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/attachments/${ encodeURIComponent(id) }`)
+
+  if(!res.ok) throw new Error(`Failed to load attachment: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
+ * DELETE /aor-packet/attachments/:id (409 once it's part of a packet; the packet owns it then)
+ */
+export const deleteAorPacketAttachment = async (id: string): Promise<void> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/attachments/${ encodeURIComponent(id) }`, {
+    method: "DELETE",
+  })
+
+  if(!res.ok && res.status !== 404 && res.status !== 409) throw new Error(`Failed to remove attachment: HTTP ${ res.status }`)
+}
+
+/**
+ * Start reading the files into an editable draft (a minute or more in the background)
+ *
+ * POST /aor-packet/packets
+ */
+export const createAorPacket = async (attachmentIds: string[]): Promise<AppTypes.AorPacketEntry> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/packets`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ attachment_ids: attachmentIds }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to start the packet")
+
+  return await res.json()
+}
+
+/**
+ * GET /aor-packet/packets/:id
+ */
+export const getAorPacket = async (id: string): Promise<AppTypes.AorPacketEntry> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/packets/${ encodeURIComponent(id) }`)
+
+  if(!res.ok) throw await errorFrom(res, "Failed to load the packet")
+
+  return await res.json()
+}
+
+/**
+ * Replace the packet's details without building. 409 "running" while the draft is still reading, or "stale"
+ * when the details have changed since baseVersion
+ *
+ * PUT /aor-packet/packets/:id/details
+ */
+export const saveAorPacketDetails = async (id: string, details: AppTypes.AorPacketDetails, baseVersion: number): Promise<AppTypes.AorPacketEntry> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/packets/${ encodeURIComponent(id) }/details`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ details, base_version: baseVersion }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to save the details")
+
+  return await res.json()
+}
+
+/**
+ * Save the details and build (or rebuild) the documents; answers once they're ready. 400 says what's
+ * missing, and the 409s are the same as for a save; neither saves anything
+ *
+ * POST /aor-packet/packets/:id/build
+ */
+export const buildAorPacket = async (id: string, details: AppTypes.AorPacketDetails, baseVersion: number): Promise<AppTypes.AorPacketEntry> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/packets/${ encodeURIComponent(id) }/build`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ details, base_version: baseVersion }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to build the packet")
+
+  return await res.json()
+}
+
+/**
+ * DELETE /aor-packet/packets/:id
+ */
+export const deleteAorPacket = async (id: string): Promise<void> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/packets/${ encodeURIComponent(id) }`, {
+    method: "DELETE",
+  })
+
+  if(!res.ok && res.status !== 404) throw await errorFrom(res, "Failed to delete AOR packet")
+}
+
+/**
+ * The document as built: a fillable PDF for an ACORD 36, Word for a letter (?preview=1 keeps it off the
+ * download count)
+ *
+ * GET /aor-packet/files/Acme_ACORD_36.pdf
+ */
+export const getAorPacketFileBlob = async (filename: string, preview = false): Promise<Blob> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/files/${ encodeURIComponent(filename) }${ preview ? "?preview=1" : "" }`)
+
+  if(!res.ok) throw await errorFrom(res, "Failed to load AOR packet file")
+
+  return await res.blob()
+}
+
+export const downloadAorPacketFile = async (filename: string): Promise<void> => {
+  triggerBlobDownload(await getAorPacketFileBlob(filename), filename)
+}
+
+/**
+ * PDF copy of a Word letter
+ *
+ * GET /aor-packet/files/Acme_Letter.docx/pdf
+ */
+export const downloadAorPacketPdf = async (filename: string): Promise<void> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/files/${ encodeURIComponent(filename) }/pdf`)
+
+  if(!res.ok) throw await errorFrom(res, "Failed to download PDF")
+
+  triggerBlobDownload(await res.blob(), filename.replace(/\.docx$/i, ".pdf"))
+}
+
+/**
+ * One turn of the AOR Packet chat with the staged file ids; names the packet it touched in packet_id
+ *
+ * POST /aor-packet/chat
+ */
+export const postAorPacketChat = async (message: string, attachmentIds: string[], sessionId: string | undefined): Promise<AppTypes.AorPacketChatTurn> => {
+  const res = await authorizedFetch(`${ AOR_PACKET_BASE }/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, session_id: sessionId, attachment_ids: attachmentIds }),
   })
 
   if(!res.ok) throw new Error(`Failed to send chat message: HTTP ${ res.status }`)

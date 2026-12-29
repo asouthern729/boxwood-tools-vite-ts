@@ -62,6 +62,11 @@ export const teamNavDescriptions: {
       to: "/commercial/coverage-gap",
       outputs: ["docx", "pdf"],
     }],
+    ["AOR Packet", {
+      description: "Reads another agency's policies and builds the agent of record packet for the client to sign: an ACORD 36 per carrier, the acknowledgment letter and any wholesaler or appointment letters.",
+      to: "/commercial/aor-packet",
+      outputs: ["docx", "pdf"],
+    }],
   ]),
   personal: new Map([
     ["Download Change Report", {

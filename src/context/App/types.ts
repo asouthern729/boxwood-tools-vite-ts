@@ -6,6 +6,7 @@ export type CommercialTools =
   | "Policy Check"
   | "CL Coverage Comparison"
   | "Coverage Gap"
+  | "AOR Packet"
 
 export type PersonalTools =
   | "Download Change Report"
@@ -428,6 +429,104 @@ export type CoverageGapScope = ProposalScope
 export type CoverageGapChatMessage = RenewalSummaryChatMessage
 export type CoverageGapChatTurn = RenewalSummaryChatTurn
 
+// AOR Packet (/aor-packet/*): staff drop another agency's policies, dec pages or quotes; a background
+// draft reads them into `details`, staff correct those, then a build fills the ACORD 36s and letters
+export type AorPacketAttachment = {
+  id: string
+  filename: string
+  status: "processing" | "done" | "error"
+  error?: string
+  profile?: Omit<PolicyCheckProfile, "suggested_role">
+}
+
+export type AorPacketScenario = "mid_term" | "quote" | "renewal"
+
+// Every value is a string and "" means unknown; dates are MM/DD/YYYY
+export type AorPacketPolicy = {
+  insured: string
+  number: string
+  eff: string
+  exp: string
+  line: string
+}
+
+export type AorPacketCarrier = {
+  name: string
+  // Up to 3 lines
+  address: string[]
+  agency_code: string
+  current_agency: string
+  current_producer: string
+  wholesaler: string
+  policies: AorPacketPolicy[]
+}
+
+export type AorPacketClient = {
+  name: string
+  street: string
+  city: string
+  state: string
+  zip: string
+  signer: string
+  title: string
+}
+
+export type AorPacketDetails = {
+  scenario: AorPacketScenario | null
+  date: string
+  effective_date: string
+  client: AorPacketClient
+  carriers: AorPacketCarrier[]
+}
+
+export type AorPacketDocument = {
+  kind: "acord36" | "acknowledgment" | "wholesaler_letter" | "appointment_letter"
+  label: string
+  carrier: string | null
+  filename: string
+  formats: ("docx" | "pdf")[]
+  sizeBytes?: number
+}
+
+export type AorPacketEntry = {
+  id: string
+  client_name: string | null
+  status: "running" | "done" | "failed"
+  stage: "draft" | "built"
+  error?: string
+  created_by: ProposalCreator
+  prepared_by?: string | null
+  generated_at: string
+  finished_at?: string
+  sources: { id: string, filename: string }[]
+  // Only returned to the person who started it, once the draft is done
+  details?: AorPacketDetails
+  // Goes up with each real change; sent back as base_version so an older copy can't overwrite a newer one
+  details_version: number
+  review_notes: string[]
+  carrier_notes: { title: string, items: string[] }[]
+  // What the last build left blank
+  blanks: string[]
+  // Details were saved since the last build
+  needs_rebuild: boolean
+  documents: AorPacketDocument[]
+}
+
+export type AorPacketGroup = {
+  prepared_by: string | null
+  packets: AorPacketEntry[]
+}
+
+export type AorPacketManifest = {
+  viewer_sub: string
+  groups: AorPacketGroup[]
+}
+
+export type AorPacketScope = ProposalScope
+
+export type AorPacketChatMessage = RenewalSummaryChatMessage
+export type AorPacketChatTurn = RenewalSummaryChatTurn & { packet_id: string | null }
+
 // Employee Benefits Guide (/benefits-guide/*): staff drop carrier docs (plus an optional prior guide,
 // contribution sheet and logo) and fill an intake form; a draft run reads it all and returns open
 // questions, then a build (answers merged in) writes the full guide and a 2-page employee overview
@@ -579,6 +678,7 @@ export type DownloadTool =
   | "policy-check"
   | "coverage-comparison"
   | "coverage-gap"
+  | "aor-packet"
   | "benefits-guide"
   | "pl-renewal-summary"
   | "download-report"
