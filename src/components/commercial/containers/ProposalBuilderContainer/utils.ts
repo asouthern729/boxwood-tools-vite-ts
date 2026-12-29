@@ -29,9 +29,9 @@ export const sortProposals = (proposals: AppTypes.ProposalManifestEntry[], order
   }
 }
 
+// Drops groups with nothing to show; the server sends an empty one to someone with no items yet
 export const filterProposals = (groups: AppTypes.ProposalGroup[], query: string) => {
   const needle = query.trim().toLowerCase()
-  if(!needle) return groups
 
   return groups
     .map((group) => ({ ...group, proposals: group.proposals.filter((p) => p.client_name.toLowerCase().includes(needle)) }))

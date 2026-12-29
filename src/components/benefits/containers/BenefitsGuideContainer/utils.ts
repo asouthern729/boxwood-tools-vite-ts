@@ -411,9 +411,9 @@ export const sortGuides = (guides: AppTypes.BenefitsGuideEntry[], order: string)
   }
 }
 
+// Drops groups with nothing to show; the server sends an empty one to someone with no items yet
 export const filterGuides = (groups: AppTypes.BenefitsGuideGroup[], query: string) => {
   const needle = query.trim().toLowerCase()
-  if(!needle) return groups
 
   return groups
     .map((group) => ({ ...group, guides: group.guides.filter((g) => clientName(g).toLowerCase().includes(needle)) }))

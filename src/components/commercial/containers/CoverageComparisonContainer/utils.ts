@@ -56,9 +56,9 @@ export const sortComparisons = (comparisons: AppTypes.CoverageComparisonEntry[],
   }
 }
 
+// Drops groups with nothing to show; the server sends an empty one to someone with no items yet
 export const filterComparisons = (groups: AppTypes.CoverageComparisonGroup[], query: string) => {
   const needle = query.trim().toLowerCase()
-  if(!needle) return groups
 
   return groups
     .map((group) => ({ ...group, comparisons: group.comparisons.filter((c) => clientName(c).toLowerCase().includes(needle)) }))
