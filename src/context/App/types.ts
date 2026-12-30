@@ -7,6 +7,7 @@ export type CommercialTools =
   | "CL Coverage Comparison"
   | "Coverage Gap"
   | "AOR Packet"
+  | "Premium Audit"
 
 export type PersonalTools =
   | "Download Change Report"
@@ -527,6 +528,120 @@ export type AorPacketScope = ProposalScope
 export type AorPacketChatMessage = RenewalSummaryChatMessage
 export type AorPacketChatTurn = RenewalSummaryChatTurn & { packet_id: string | null }
 
+// Premium Audit (/premium-audit/*): staff drop a carrier's finished audit; a background draft reads it into
+// `details`, staff correct the figures, then a build writes the Word document explaining it to the client
+export type PremiumAuditAttachment = AorPacketAttachment
+
+export type PremiumAuditBasis = "Payroll" | "Subcontracted Cost" | "Gross Sales" | "Square Footage" | "Per Unit" | "Admissions" | "Other"
+export type PremiumAuditEstimateSource = "printed" | "calculated" | "not_on_policy" | "not_shown"
+export type PremiumAuditComparison = "estimated" | "deposit" | "prior_audit"
+
+export type PremiumAuditClass = {
+  code: string
+  description: string
+  // Street address and town, only when the account has more than one location
+  location: string
+  basis: PremiumAuditBasis
+  estimated: number | null
+  estimate_source: PremiumAuditEstimateSource
+  audited: number | null
+  // null when the carrier doesn't print premium by class
+  audited_premium: number | null
+}
+
+// The server never sends a null amount and refuses one; it's only blank in the form, on a row still being typed
+export type PremiumAuditAmount = {
+  description: string
+  amount: number | null
+}
+
+export type PremiumAuditLine = {
+  lob: string
+  carrier: string
+  policy_number: string
+  policy_period: string
+  // The audited term; differs from the policy period on a multi-year policy
+  term: string
+  workers_comp: boolean
+  // What the audited figures are measured against; prior_audit is a revised audit
+  compared_with: PremiumAuditComparison
+  estimated_premium: number | null
+  audited_premium: number | null
+  // As the carrier printed it, negative for a return; only a check on ours
+  printed_change: number | null
+  classes: PremiumAuditClass[]
+  fees: PremiumAuditAmount[]
+  // Workers' comp always prints one total under its own heading, so these two don't apply to it
+  fees_label: string
+  fees_itemized: boolean
+  // What Changed and Why; goes to the client
+  narrative: string
+}
+
+export type PremiumAuditDetails = {
+  client_name: string
+  policy_term: string
+  financed: boolean
+  lines: PremiumAuditLine[]
+  // Surplus lines only: the invoice's premium, taxes and fees
+  billed: PremiumAuditAmount[]
+}
+
+// `line` is the position in the saved details.lines; null is the audit as a whole
+export type PremiumAuditCheck = {
+  line: number | null
+  message: string
+}
+
+export type PremiumAuditDocument = {
+  filename: string
+  sizeBytes?: number
+  policy_term: string
+  // Negative is a return premium
+  net_change: number
+  lines: { lob: string, carrier: string, change: number }[]
+}
+
+export type PremiumAuditEntry = {
+  id: string
+  client_name: string | null
+  status: "running" | "done" | "failed"
+  stage: "draft" | "built"
+  error?: string
+  created_by: ProposalCreator
+  prepared_by?: string | null
+  generated_at: string
+  finished_at?: string
+  sources: { id: string, filename: string }[]
+  // Only returned to the person who started it, once the draft is done
+  details?: PremiumAuditDetails
+  // Goes up with each real change; sent back as base_version so an older copy can't overwrite a newer one
+  details_version: number
+  review_notes: string[]
+  // Both describe the saved details. Issues stop a build, warnings don't
+  issues: PremiumAuditCheck[]
+  warnings: PremiumAuditCheck[]
+  // Details were saved since the last build
+  needs_rebuild: boolean
+  // null until the first build
+  document: PremiumAuditDocument | null
+}
+
+export type PremiumAuditGroup = {
+  prepared_by: string | null
+  audits: PremiumAuditEntry[]
+}
+
+export type PremiumAuditManifest = {
+  viewer_sub: string
+  groups: PremiumAuditGroup[]
+}
+
+export type PremiumAuditScope = ProposalScope
+
+export type PremiumAuditChatMessage = RenewalSummaryChatMessage
+export type PremiumAuditChatTurn = RenewalSummaryChatTurn & { audit_id: string | null }
+
 // Employee Benefits Guide (/benefits-guide/*): staff drop carrier docs (plus an optional prior guide,
 // contribution sheet and logo) and fill an intake form; a draft run reads it all and returns open
 // questions, then a build (answers merged in) writes the full guide and a 2-page employee overview
@@ -679,6 +794,7 @@ export type DownloadTool =
   | "coverage-comparison"
   | "coverage-gap"
   | "aor-packet"
+  | "premium-audit"
   | "benefits-guide"
   | "pl-renewal-summary"
   | "download-report"

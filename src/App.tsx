@@ -35,6 +35,7 @@ function App() {
               <Route path="coverage-comparison" element={<Tool />} />
               <Route path="coverage-gap" element={<Tool />} />
               <Route path="aor-packet" element={<Tool />} />
+              <Route path="premium-audit" element={<Tool />} />
             </Route>
             <Route path="/personal" element={<Personal />}>
               <Route index element={<TeamContainer />} />

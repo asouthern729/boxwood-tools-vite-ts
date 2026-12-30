@@ -31,6 +31,7 @@ export const TOOL_PATHS = new Set([
   "commercial/coverage-comparison",
   "commercial/coverage-gap",
   "commercial/aor-packet",
+  "commercial/premium-audit",
   "personal",
   "personal/download-change-report",
   "personal/premium-change-tool",

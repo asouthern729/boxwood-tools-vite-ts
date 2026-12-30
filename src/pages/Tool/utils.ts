@@ -13,6 +13,7 @@ import PolicyCheckContainer from '@components/commercial/containers/PolicyCheckC
 import CoverageComparisonContainer from '@components/commercial/containers/CoverageComparisonContainer'
 import CoverageGapContainer from '@components/commercial/containers/CoverageGapContainer'
 import AorPacketContainer from '@components/commercial/containers/AorPacketContainer'
+import PremiumAuditContainer from '@components/commercial/containers/PremiumAuditContainer'
 import BenefitsGuideContainer from '@components/benefits/containers/BenefitsGuideContainer'
 
 // Keyed by "section/slug" since both teams have a renewal-summary route
@@ -25,6 +26,7 @@ export const toolNames: Record<string, AppTypes.AllTools> = {
   "commercial/coverage-comparison": "CL Coverage Comparison",
   "commercial/coverage-gap": "Coverage Gap",
   "commercial/aor-packet": "AOR Packet",
+  "commercial/premium-audit": "Premium Audit",
   "personal/download-change-report": "Download Change Report",
   "personal/premium-change-tool": "Premium Change Tool",
   "personal/renewal-summary": "PL Renewal Summary",
@@ -51,6 +53,8 @@ export const handleToolContent = (toolName: AppTypes.AllTools) => {
       return CoverageGapContainer
     case "AOR Packet":
       return AorPacketContainer
+    case "Premium Audit":
+      return PremiumAuditContainer
     case "Employee Benefits Guide":
       return BenefitsGuideContainer
     case "Download Change Report":
