@@ -32,9 +32,9 @@ export const sortAnalyses = (analyses: AppTypes.CoverageGapEntry[], order: strin
   }
 }
 
+// Drops groups with nothing to show; the server sends an empty one to someone with no items yet
 export const filterAnalyses = (groups: AppTypes.CoverageGapGroup[], query: string) => {
   const needle = query.trim().toLowerCase()
-  if(!needle) return groups
 
   return groups
     .map((group) => ({ ...group, analyses: group.analyses.filter((a) => clientName(a).toLowerCase().includes(needle)) }))

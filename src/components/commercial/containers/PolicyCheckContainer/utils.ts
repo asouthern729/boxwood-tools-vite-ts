@@ -66,9 +66,9 @@ export const sortChecks = (checks: AppTypes.PolicyCheckEntry[], order: string) =
   }
 }
 
+// Drops groups with nothing to show; the server sends an empty one to someone with no items yet
 export const filterChecks = (groups: AppTypes.PolicyCheckGroup[], query: string) => {
   const needle = query.trim().toLowerCase()
-  if(!needle) return groups
 
   return groups
     .map((group) => ({ ...group, checks: group.checks.filter((c) => clientName(c).toLowerCase().includes(needle)) }))
