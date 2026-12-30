@@ -1198,11 +1198,11 @@ export const downloadAorPacketPdf = async (filename: string): Promise<void> => {
  *
  * POST /aor-packet/chat
  */
-export const postAorPacketChat = async (message: string, attachmentIds: string[], sessionId: string | undefined): Promise<AppTypes.AorPacketChatTurn> => {
+export const postAorPacketChat = async (message: string, attachmentIds: string[], openPacketIds: string[], sessionId: string | undefined): Promise<AppTypes.AorPacketChatTurn> => {
   const res = await authorizedFetch(`${ AOR_PACKET_BASE }/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, session_id: sessionId, attachment_ids: attachmentIds }),
+    body: JSON.stringify({ message, session_id: sessionId, attachment_ids: attachmentIds, open_packet_ids: openPacketIds }),
   })
 
   if(!res.ok) throw new Error(`Failed to send chat message: HTTP ${ res.status }`)

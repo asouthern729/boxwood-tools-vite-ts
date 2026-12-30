@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { usePacketDetails, useHandleConfirmButton } from "./hooks"
+import { usePacketDetails, useTrackOpenPacket, useHandleConfirmButton } from "./hooks"
 import { SCENARIOS, ADDRESS_LINES, NEW_CARRIER, emptyCarrier, emptyPolicy, carrierLabel, movePolicy, badDate, termBackwards, tidyDate, todayDate } from "./utils"
 
 // Types
@@ -25,6 +25,7 @@ function DetailsForm({ packet, server, focused }: DetailsFormProps) {
     setWasFocused(focused)
     if(focused) setOpen(true)
   }
+  useTrackOpenPacket(packet.id, open)
 
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="rounded-box border border-base-300">

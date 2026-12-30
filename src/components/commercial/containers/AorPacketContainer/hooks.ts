@@ -143,6 +143,20 @@ export const useAnnounceReadErrors = (files: StagedFile[], onAnnounce: (text: st
 // Which packet to bring into view (and open), bumped each time so the same id can be targeted twice
 export type FocusSignal = { id: string, n: number } | null
 
+// Packets whose details are expanded on screen right now, so the chat knows which client is being looked at.
+// Only the owner gets a details form, so these are always the viewer's own
+const openPacketIds = new Set<string>()
+const MAX_OPEN_PACKET_IDS = 20 // The server rejects more
+
+export const useTrackOpenPacket = (id: string, open: boolean) => {
+  useEffect(() => {
+    if(!open) return
+
+    openPacketIds.add(id)
+    return () => { openPacketIds.delete(id) }
+  }, [id, open])
+}
+
 export const useAorPacketChat = (staged: AorFiles) => {
   const queryClient = useQueryClient()
   const { messages, setMessages, sessionId, saveSession, resetSession, hasConversation } = useChatSession<AppTypes.AorPacketChatMessage>(CHAT_SESSION_KEY)
@@ -157,7 +171,7 @@ export const useAorPacketChat = (staged: AorFiles) => {
   }
 
   const chat = useMutation({
-    mutationFn: ({ message }: { message: string }) => AppActions.postAorPacketChat(message, staged.readyIds, sessionId),
+    mutationFn: ({ message, openIds }: { message: string, openIds: string[] }) => AppActions.postAorPacketChat(message, staged.readyIds, openIds, sessionId),
     onSuccess: async (turn) => {
       saveSession(turn.session_id)
       announce(turn.reply || "(no reply)")
@@ -183,7 +197,7 @@ export const useAorPacketChat = (staged: AorFiles) => {
     if(!trimmed || isPending) return
 
     setMessages((prev) => [...prev, { role: "user", text: trimmed }])
-    chat.mutate({ message: trimmed })
+    chat.mutate({ message: trimmed, openIds: [...openPacketIds].slice(0, MAX_OPEN_PACKET_IDS) })
   }
 
   const startDraft = () => {
