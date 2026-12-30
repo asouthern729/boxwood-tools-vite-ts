@@ -9,21 +9,22 @@ import type { PacketDetails } from "./hooks"
 type DetailsFormProps = {
   packet: AppTypes.AorPacketEntry
   server: AppTypes.AorPacketDetails
-  focused: boolean
+  // Bumped each time the chat points at this packet; null when it's pointing elsewhere
+  focusN: number | null
 }
 
 // What the files said, for staff to correct before anything is built. Only the owner gets it
-function DetailsForm({ packet, server, focused }: DetailsFormProps) {
+function DetailsForm({ packet, server, focusN }: DetailsFormProps) {
   const form = usePacketDetails(packet, server)
   const { details, change } = form
 
   // Starts open while it's waiting on a review, and opens when the chat points at it. Held in state so it
   // never closes under someone who's typing
-  const [open, setOpen] = useState(focused || packet.stage === "draft" || packet.needs_rebuild || form.dirty)
-  const [wasFocused, setWasFocused] = useState(focused)
-  if(focused !== wasFocused) {
-    setWasFocused(focused)
-    if(focused) setOpen(true)
+  const [open, setOpen] = useState(focusN !== null || packet.stage === "draft" || packet.needs_rebuild || form.dirty)
+  const [lastFocusN, setLastFocusN] = useState(focusN)
+  if(focusN !== lastFocusN) {
+    setLastFocusN(focusN)
+    if(focusN !== null) setOpen(true)
   }
   useTrackOpenPacket(packet.id, open)
 

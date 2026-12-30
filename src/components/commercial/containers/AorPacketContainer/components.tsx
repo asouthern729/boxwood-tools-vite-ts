@@ -249,7 +249,7 @@ export const PacketList = ({ manifest, scope, onScopeChange, focus }: PacketList
             viewerSub={manifest.viewer_sub}
             rowRefs={rowRefs.current}
             highlightedId={highlightedId}
-            focusId={focus?.id ?? null} />
+            focus={focus} />
         ))}
       </div>
       <DownloadOdometer tool="aor-packet" />
@@ -340,11 +340,11 @@ type PacketSectionProps = {
   viewerSub: string
   rowRefs: Map<string, HTMLLIElement>
   highlightedId: string | null
-  focusId: string | null
+  focus: FocusSignal
 }
 
-const PacketSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focusId }: PacketSectionProps) => {
-  const { pagePackets, currentPage, totalItems, setPage, sectionRef } = useHandlePacketSection(group.packets, order, focusId)
+const PacketSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focus }: PacketSectionProps) => {
+  const { pagePackets, currentPage, totalItems, setPage, sectionRef } = useHandlePacketSection(group.packets, order, focus)
 
   const title = scope === "mine" ?
     "Created By Me" :
@@ -369,7 +369,7 @@ const PacketSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId,
               isOwner={packet.created_by.sub === viewerSub}
               rowRefs={rowRefs}
               highlighted={packet.id === highlightedId}
-              focused={packet.id === focusId} />
+              focusN={packet.id === focus?.id ? focus.n : null} />
           ))}
         </ul>
         <Pagination
@@ -387,10 +387,10 @@ type PacketRowProps = {
   isOwner: boolean
   rowRefs: Map<string, HTMLLIElement>
   highlighted: boolean
-  focused: boolean
+  focusN: number | null
 }
 
-const PacketRow = ({ packet, isOwner, rowRefs, highlighted, focused }: PacketRowProps) => {
+const PacketRow = ({ packet, isOwner, rowRefs, highlighted, focusN }: PacketRowProps) => {
   const { mutate: deletePacket, isPending: isDeleting, error: deleteError } = useDeleteAorPacket()
 
   return (
@@ -425,7 +425,7 @@ const PacketRow = ({ packet, isOwner, rowRefs, highlighted, focused }: PacketRow
         <DetailsForm
           packet={packet}
           server={packet.details}
-          focused={focused} />
+          focusN={focusN} />
       )}
     </li>
   )

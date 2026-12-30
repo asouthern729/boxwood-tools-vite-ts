@@ -261,18 +261,22 @@ export const useHandlePacketList = (focus: FocusSignal) => {
   return { rowRefs, highlightedId }
 }
 
-export const useHandlePacketSection = (packets: AppTypes.AorPacketEntry[], order: string, focusId: string | null) => {
+export const useHandlePacketSection = (packets: AppTypes.AorPacketEntry[], order: string, focus: FocusSignal) => {
   const sorted = sortPackets(packets, order)
   const [page, setPage] = useState(0)
   const pageCount = Math.max(Math.ceil(sorted.length / PAGE_SIZE), 1)
   const sectionRef = useRef<HTMLDivElement>(null)
 
   // Jump to the page holding a packet the chat or a draft just touched (once it's in the list)
-  const focusIndex = focusId ? sorted.findIndex((g) => g.id === focusId) : -1
+  const focusIndex = focus ? sorted.findIndex((g) => g.id === focus.id) : -1
   const focusPage = focusIndex >= 0 ? Math.floor(focusIndex / PAGE_SIZE) : -1
-  useEffect(() => {
-    if(focusPage >= 0) setPage(focusPage)
-  }, [focusId, focusPage])
+  const jump = focus && focusPage >= 0 ? `${ focus.n }:${ focusPage }` : null
+  const [lastJump, setLastJump] = useState<string | null>(null)
+  // Set while rendering, not in an effect, so the row is there when the list goes to scroll to it
+  if(jump !== lastJump) {
+    setLastJump(jump)
+    if(jump) setPage(focusPage)
+  }
 
   const currentPage = Math.min(page, pageCount - 1)
   const pagePackets = sorted.slice(currentPage * PAGE_SIZE, currentPage * PAGE_SIZE + PAGE_SIZE)
@@ -283,6 +287,9 @@ export const useHandlePacketSection = (packets: AppTypes.AorPacketEntry[], order
 // Unsaved edits by packet id, with the server's details they started from. Kept outside the components so
 // paging, searching or visiting another tool doesn't throw a half-finished review away
 type Edit = { base: AppTypes.AorPacketDetails, version: number, draft: AppTypes.AorPacketDetails }
+
+// What a save or build sent, and the stored edit it came from (none if nothing was changed)
+type Submission = { details: AppTypes.AorPacketDetails, edit: Edit | undefined }
 
 let edits: Record<string, Edit> = {}
 const editListeners = new Set<() => void>()
@@ -296,20 +303,15 @@ const setEdit = (id: string, edit: Edit | null) => {
   const { [id]: _previous, ...rest } = edits
   edits = edit ? { ...rest, [id]: edit } : rest
   editListeners.forEach((listener) => listener())
+
+  // Tied to the edits, not the page, so closing the tab from another tool still warns
+  if(Object.values(edits).some(isDirty)) window.addEventListener("beforeunload", warnUnsaved)
+  else window.removeEventListener("beforeunload", warnUnsaved)
 }
 
 const isDirty = (edit: Edit) => !sameDetails(edit.draft, edit.base)
 
-export const useWarnUnsavedEdits = () => {
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if(Object.values(edits).some(isDirty)) e.preventDefault()
-    }
-
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [])
-}
+const warnUnsaved = (e: BeforeUnloadEvent) => e.preventDefault()
 
 // Puts a packet the server just returned into every cached list, so the form never flashes older details
 const cachePacket = async (queryClient: QueryClient, packet: AppTypes.AorPacketEntry) => {
@@ -342,9 +344,12 @@ export const usePacketDetails = (packet: AppTypes.AorPacketEntry, server: AppTyp
     setEdit(packet.id, { ...current, draft: update(current.draft) })
   }
 
-  const onSaved = async (saved: AppTypes.AorPacketEntry) => {
+  // The form can be paged away and back mid-save, so anything typed since then is kept, on top of what was saved
+  const onSaved = async (saved: AppTypes.AorPacketEntry, submitted: Submission) => {
     await cachePacket(queryClient, saved)
-    setEdit(packet.id, null)
+    const current = edits[packet.id]
+    const typedSince = current && current !== submitted.edit
+    setEdit(packet.id, typedSince ? { base: saved.details ?? submitted.details, version: saved.details_version, draft: current.draft } : null)
     await queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY })
   }
 
@@ -354,13 +359,13 @@ export const usePacketDetails = (packet: AppTypes.AorPacketEntry, server: AppTyp
   }
 
   const save = useMutation({
-    mutationFn: () => AppActions.saveAorPacketDetails(packet.id, cleanDetails(details), version),
+    mutationFn: (submitted: Submission) => AppActions.saveAorPacketDetails(packet.id, cleanDetails(submitted.details), version),
     onSuccess: onSaved,
     onError,
   })
 
   const build = useMutation({
-    mutationFn: () => AppActions.buildAorPacket(packet.id, cleanDetails(details), version),
+    mutationFn: (submitted: Submission) => AppActions.buildAorPacket(packet.id, cleanDetails(submitted.details), version),
     onSuccess: onSaved,
     onError,
   })
@@ -374,8 +379,8 @@ export const usePacketDetails = (packet: AppTypes.AorPacketEntry, server: AppTyp
     details, change, dirty, conflict,
     issues: buildIssues(details),
     changedElsewhere: conflict && edit ? detailChanges(edit.base, server) : [],
-    save: () => { reset(); save.mutate() },
-    build: () => { reset(); build.mutate() },
+    save: () => { reset(); save.mutate({ details, edit: stored }) },
+    build: () => { reset(); build.mutate({ details, edit: stored }) },
     discard: () => { reset(); setEdit(packet.id, null) },
     keepMine: () => { reset(); setEdit(packet.id, { base: server, version: serverVersion, draft: details }) },
     isSaving: save.isPending,

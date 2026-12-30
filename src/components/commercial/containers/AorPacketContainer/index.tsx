@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAorPacketChat, useAorFiles, useAorPacketManifest, useWarnUnsavedEdits } from './hooks'
+import { useAorPacketChat, useAorFiles, useAorPacketManifest } from './hooks'
 
 // Types
 import type * as AppTypes from '@context/App/types'
@@ -15,7 +15,6 @@ function AorPacketContainer() {
   const { data: manifest, isLoading, isError } = useAorPacketManifest(scope)
   const staged = useAorFiles()
   const chat = useAorPacketChat(staged)
-  useWarnUnsavedEdits()
 
   return (
     <FadeIn>
