@@ -67,6 +67,11 @@ export const teamNavDescriptions: {
       to: "/commercial/aor-packet",
       outputs: ["docx", "pdf"],
     }],
+    ["Premium Audit", {
+      description: "Turns a carrier's premium audit into a clear explanation for the client: what was estimated, what the audit found, what they owe or get back, and why.",
+      to: "/commercial/premium-audit",
+      outputs: ["docx", "pdf"],
+    }],
   ]),
   personal: new Map([
     ["Download Change Report", {

@@ -1210,6 +1210,183 @@ export const postAorPacketChat = async (message: string, attachmentIds: string[]
   return await res.json()
 }
 
+const PREMIUM_AUDIT_BASE = `${ API_BASE }/premium-audit`
+
+/**
+ * List premium audits grouped by creator; "mine" returns only the signed-in user's
+ *
+ * GET /premium-audit/manifest?scope=mine
+ */
+export const getPremiumAuditManifest = async (scope: AppTypes.PremiumAuditScope): Promise<AppTypes.PremiumAuditManifest> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/manifest?scope=${ scope }`)
+
+  if(!res.ok) throw new Error(`Failed to load premium audits: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
+ * Upload an audit statement, worksheet or dec page (raw bytes, not multipart); the server reads it in the background
+ *
+ * POST /premium-audit/attachments?name=audit.pdf
+ */
+export const uploadPremiumAuditAttachment = async (file: File): Promise<AppTypes.PremiumAuditAttachment> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/attachments?name=${ encodeURIComponent(file.name) }`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  })
+
+  if(res.status === 413) throw new Error("File is too large (24 MB max).")
+  if(!res.ok) throw await errorFrom(res, "Failed to upload file")
+
+  return await res.json()
+}
+
+/**
+ * GET /premium-audit/attachments/:id
+ */
+export const getPremiumAuditAttachment = async (id: string): Promise<AppTypes.PremiumAuditAttachment> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/attachments/${ encodeURIComponent(id) }`)
+
+  if(!res.ok) throw new Error(`Failed to load attachment: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
+/**
+ * DELETE /premium-audit/attachments/:id (409 once it's part of a audit; the audit owns it then)
+ */
+export const deletePremiumAuditAttachment = async (id: string): Promise<void> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/attachments/${ encodeURIComponent(id) }`, {
+    method: "DELETE",
+  })
+
+  if(!res.ok && res.status !== 404 && res.status !== 409) throw new Error(`Failed to remove attachment: HTTP ${ res.status }`)
+}
+
+/**
+ * Start reading the files into an editable draft (a minute or more in the background)
+ *
+ * POST /premium-audit/audits
+ */
+export const createPremiumAudit = async (attachmentIds: string[]): Promise<AppTypes.PremiumAuditEntry> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/audits`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ attachment_ids: attachmentIds }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to start the audit")
+
+  return await res.json()
+}
+
+/**
+ * GET /premium-audit/audits/:id
+ */
+export const getPremiumAudit = async (id: string): Promise<AppTypes.PremiumAuditEntry> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/audits/${ encodeURIComponent(id) }`)
+
+  if(!res.ok) throw await errorFrom(res, "Failed to load the audit")
+
+  return await res.json()
+}
+
+/**
+ * Replace the audit's details without building. 409 "running" while the draft is still reading, or "stale"
+ * when the details have changed since baseVersion
+ *
+ * PUT /premium-audit/audits/:id/details
+ */
+export const savePremiumAuditDetails = async (id: string, details: AppTypes.PremiumAuditDetails, baseVersion: number): Promise<AppTypes.PremiumAuditEntry> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/audits/${ encodeURIComponent(id) }/details`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ details, base_version: baseVersion }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to save the details")
+
+  return await res.json()
+}
+
+/**
+ * Build (or rebuild) the Word document from these details; answers once it's ready. 400 says what's missing
+ * or doesn't add up, and the 409s are the same as for a save; neither saves anything
+ *
+ * POST /premium-audit/audits/:id/build
+ */
+export const buildPremiumAudit = async (id: string, details: AppTypes.PremiumAuditDetails, baseVersion: number): Promise<AppTypes.PremiumAuditEntry> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/audits/${ encodeURIComponent(id) }/build`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ details, base_version: baseVersion }),
+  })
+
+  if(!res.ok) throw await errorFrom(res, "Failed to build the audit")
+
+  return await res.json()
+}
+
+/**
+ * DELETE /premium-audit/audits/:id
+ */
+export const deletePremiumAudit = async (id: string): Promise<void> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/audits/${ encodeURIComponent(id) }`, {
+    method: "DELETE",
+  })
+
+  if(!res.ok && res.status !== 404) throw await errorFrom(res, "Failed to delete premium audit")
+}
+
+/**
+ * The Word document as built (?preview=1 keeps it off the download count)
+ *
+ * GET /premium-audit/files/Acme_Premium_Audit_Review.docx
+ */
+export const getPremiumAuditFileBlob = async (filename: string, preview = false): Promise<Blob> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/files/${ encodeURIComponent(filename) }${ preview ? "?preview=1" : "" }`)
+
+  if(!res.ok) throw await errorFrom(res, "Failed to load premium audit file")
+
+  return await res.blob()
+}
+
+export const downloadPremiumAuditFile = async (filename: string): Promise<void> => {
+  triggerBlobDownload(await getPremiumAuditFileBlob(filename), filename)
+}
+
+/**
+ * PDF copy of the Word document
+ *
+ * GET /premium-audit/files/Acme_Premium_Audit_Review.docx/pdf
+ */
+export const downloadPremiumAuditPdf = async (filename: string): Promise<void> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/files/${ encodeURIComponent(filename) }/pdf`)
+
+  if(!res.ok) throw await errorFrom(res, "Failed to download PDF")
+
+  triggerBlobDownload(await res.blob(), filename.replace(/\.docx$/i, ".pdf"))
+}
+
+/**
+ * One turn of the Premium Audit chat with the staged file ids; names the audit it touched in audit_id
+ *
+ * POST /premium-audit/chat
+ */
+export const postPremiumAuditChat = async (message: string, attachmentIds: string[], openAuditIds: string[], sessionId: string | undefined): Promise<AppTypes.PremiumAuditChatTurn> => {
+  const res = await authorizedFetch(`${ PREMIUM_AUDIT_BASE }/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, session_id: sessionId, attachment_ids: attachmentIds, open_audit_ids: openAuditIds }),
+  })
+
+  if(!res.ok) throw new Error(`Failed to send chat message: HTTP ${ res.status }`)
+
+  return await res.json()
+}
+
 const BENEFITS_GUIDE_BASE = `${ API_BASE }/benefits-guide`
 
 /**
