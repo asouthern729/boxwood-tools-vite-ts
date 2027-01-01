@@ -4,7 +4,7 @@ type ErrorMsgProps = {
 
 function ErrorMsg({ message = "Couldn't load reports right now." }: ErrorMsgProps) {
   return (
-    <p className="py-8 text-center text-error">{message}</p>
+    <p role="alert" className="py-8 text-center text-error">{message}</p>
   )
 }
 

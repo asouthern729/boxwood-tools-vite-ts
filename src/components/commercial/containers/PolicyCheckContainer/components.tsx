@@ -54,6 +54,8 @@ export const ChatPanel = ({ chat, staged }: ChatPanelProps) => {
 
         <div
           ref={messagesRef}
+          role="log"
+          aria-label="Conversation with Claude"
           className="flex max-h-72 flex-col gap-1 overflow-y-auto"
           style={{ scrollbarWidth: "thin" }}>
             <ChatTip visible={chat.messages.length === 0} />
@@ -183,7 +185,7 @@ const EmptyZoneMsg = ({ visible }: { visible: boolean }) => {
   if(!visible) return null
 
   return (
-    <p className="m-auto text-xs text-base-content/40 italic">Drop files here</p>
+    <p className="m-auto text-xs text-base-content/60 italic">Drop files here</p>
   )
 }
 
@@ -221,7 +223,7 @@ const FileChip = ({ file, onRemove, onMove }: FileChipProps) => {
 }
 
 const ChipStatus = ({ file }: { file: StagedFile }) => {
-  if(file.status === "done" && !file.moving) return <span className="text-success/70">✓</span>
+  if(file.status === "done" && !file.moving) return <span className="text-success">✓</span>
   if(file.status === "error") return <span>!</span>
 
   return <span className="loading loading-spinner loading-xs text-base-content/90" />
@@ -250,7 +252,7 @@ const RoleHint = ({ file, onMove }: { file: StagedFile, onMove: (key: string, ro
   const target = ROLE_ZONES.find((zone) => zone.role === suggested)?.label ?? ROLE_LABELS[suggested]
 
   return (
-    <div className="flex flex-wrap items-center gap-1 pl-5 text-xs text-warning">
+    <div className="flex flex-wrap items-center gap-1 pl-5 text-xs text-accent">
       <span>Looks like {/^[aeiou]/i.test(looksLike) ? "an" : "a"} {looksLike}.</span>
       <button
         type="button"
@@ -459,7 +461,7 @@ const CheckRow = ({ check, canDelete, rowRefs, highlighted }: CheckRowProps) => 
             onConfirm={() => deleteCheck(check.id, { onSuccess: () => toastDeleted(clientName(check)) })} />
           <CheckActions check={check} />
         </div>
-        <div className="flex items-center justify-center gap-2 text-xs text-base-content/50 italic sm:justify-end">
+        <div className="flex items-center justify-center gap-2 text-xs text-base-content/60 italic sm:justify-end">
           <CreatedAt check={check} />
         </div>
       </div>
@@ -529,7 +531,7 @@ const ModeLabel = ({ mode }: { mode: AppTypes.PolicyCheckMode | null }) => {
   if(!mode) return null
 
   return (
-    <span className="text-sm text-base-content/50">{MODE_LABELS[mode]}</span>
+    <span className="text-sm text-base-content/60">{MODE_LABELS[mode]}</span>
   )
 }
 
@@ -561,7 +563,7 @@ const Banner = ({ banner }: { banner?: AppTypes.PolicyCheckEntry["banner"] }) =>
 
 const COUNT_ITEMS: { key: keyof NonNullable<AppTypes.PolicyCheckEntry["counts"]>, label: string, className: string }[] = [
   { key: "correction", label: "to correct", className: "text-error" },
-  { key: "confirm", label: "to confirm", className: "text-warning" },
+  { key: "confirm", label: "to confirm", className: "text-accent" },
   { key: "housekeeping", label: "housekeeping", className: "text-base-content/70" },
   { key: "match", label: "match", className: "text-success" },
 ]
@@ -572,7 +574,7 @@ const Counts = ({ counts }: { counts?: AppTypes.PolicyCheckEntry["counts"] }) =>
   return (
     <ul className="mt-1 flex flex-wrap gap-x-3 text-sm">
       {COUNT_ITEMS.map(({ key, label, className }) => (
-        <li key={key} className={counts[key] > 0 ? className : "text-base-content/40"}>
+        <li key={key} className={counts[key] > 0 ? className : "text-base-content/60"}>
           <span className="font-semibold">{counts[key]}</span> {label}
         </li>
       ))}
@@ -589,7 +591,7 @@ const PremiumChange = ({ premiumChange }: { premiumChange?: AppTypes.PolicyCheck
   return (
     <span className="text-sm text-base-content/70">
       Premium {formatMoney(premiumChange.baseline)} → {formatMoney(premiumChange.compared)}
-      {change && <span className="text-base-content/50"> · {change}</span>}
+      {change && <span className="text-base-content/60"> · {change}</span>}
     </span>
   )
 }
@@ -734,6 +736,7 @@ const ClaudeLoading = ({ visible }: { visible: boolean }) => {
       <div className="chat-header text-xs font-semibold text-accent">Claude</div>
       <div className="chat-bubble bg-accent/20">
         <span className="loading loading-dots loading-sm" />
+        <span className="sr-only">Claude is working on a reply</span>
       </div>
     </div>
   )

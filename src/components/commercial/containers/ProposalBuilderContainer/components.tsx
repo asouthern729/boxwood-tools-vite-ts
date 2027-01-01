@@ -52,6 +52,8 @@ export const ChatPanel = ({ messages, onSend, onAnnounce, isPending, onNewChat, 
 
         <div
           ref={messagesRef}
+          role="log"
+          aria-label="Conversation with Claude"
           className="flex max-h-72 flex-col gap-1 overflow-y-auto"
           style={{ scrollbarWidth: "thin" }}>
             <ChatTip visible={messages.length === 0} />
@@ -328,7 +330,7 @@ const ProposalRow = ({ proposal, canDelete, rowRefs, highlighted }: ProposalRowP
             isPending={isDownloadingPdf}
             onClick={() => downloadPdf(proposal.filename)} />
         </div>
-        <div className="flex items-center justify-center gap-2 text-xs text-base-content/50 italic sm:justify-end">
+        <div className="flex items-center justify-center gap-2 text-xs text-base-content/60 italic sm:justify-end">
           <CreatedAt proposal={proposal} />
         </div>
       </div>
@@ -387,7 +389,7 @@ const SectionCarrier = ({ carrier }: { carrier: string | null }) => {
   if(!carrier) return null
 
   return (
-    <span className="text-base-content/40"> · {carrier}</span>
+    <span className="text-base-content/60"> · {carrier}</span>
   )
 }
 
@@ -540,6 +542,7 @@ const ClaudeLoading = ({ visible }: { visible: boolean }) => {
       <div className="chat-header text-xs font-semibold text-accent">Claude</div>
       <div className="chat-bubble bg-accent/20">
         <span className="loading loading-dots loading-sm" />
+        <span className="sr-only">Claude is working on a reply</span>
       </div>
     </div>
   )

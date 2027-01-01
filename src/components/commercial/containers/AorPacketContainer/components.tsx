@@ -57,6 +57,8 @@ export const ChatPanel = ({ chat, staged }: ChatPanelProps) => {
 
         <div
           ref={messagesRef}
+          role="log"
+          aria-label="Conversation with Claude"
           className="flex max-h-72 flex-col gap-1 overflow-y-auto"
           style={{ scrollbarWidth: "thin" }}>
             <ChatTip visible={chat.messages.length === 0} />
@@ -161,7 +163,7 @@ const EmptyZoneMsg = ({ visible }: { visible: boolean }) => {
   if(!visible) return null
 
   return (
-    <p className="m-auto text-xs text-base-content/40 italic">Drop files here</p>
+    <p className="m-auto text-xs text-base-content/60 italic">Drop files here</p>
   )
 }
 
@@ -195,7 +197,7 @@ const FileChip = ({ file, onRemove }: FileChipProps) => {
 }
 
 const ChipStatus = ({ file }: { file: StagedFile }) => {
-  if(file.status === "done") return <span className="text-success/70">✓</span>
+  if(file.status === "done") return <span className="text-success">✓</span>
   if(file.status === "error") return <span>!</span>
 
   return <span className="loading loading-spinner loading-xs text-base-content/90" />
@@ -413,7 +415,7 @@ const PacketRow = ({ packet, isOwner, rowRefs, highlighted, focusN }: PacketRowP
               isPending={isDeleting}
               onConfirm={() => deletePacket(packet.id, { onSuccess: () => toastDeleted(clientName(packet)) })} />
           </div>
-          <div className="flex items-center justify-center gap-2 text-xs text-base-content/50 italic sm:justify-end">
+          <div className="flex items-center justify-center gap-2 text-xs text-base-content/60 italic sm:justify-end">
             <CreatedAt packet={packet} />
           </div>
         </div>
@@ -740,6 +742,7 @@ const ClaudeLoading = ({ visible }: { visible: boolean }) => {
       <div className="chat-header text-xs font-semibold text-accent">Claude</div>
       <div className="chat-bubble bg-accent/20">
         <span className="loading loading-dots loading-sm" />
+        <span className="sr-only">Claude is working on a reply</span>
       </div>
     </div>
   )

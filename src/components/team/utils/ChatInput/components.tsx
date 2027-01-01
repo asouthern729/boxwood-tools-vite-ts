@@ -33,7 +33,7 @@ const AttachmentChip = ({ attachment, onRemove }: { attachment: ChatAttachment, 
 }
 
 const AttachmentStatus = ({ status }: { status: ChatAttachment["status"] }) => {
-  if(status === "done") return <span className="text-success/70">✓</span>
+  if(status === "done") return <span className="text-success">✓</span>
   if(status === "error") return <span>!</span>
 
   return <span className="loading loading-spinner loading-xs text-base-content/90" />

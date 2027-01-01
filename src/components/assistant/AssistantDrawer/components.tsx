@@ -15,8 +15,14 @@ import UploadControls from "@components/team/utils/UploadControls"
 
 const SLIDE_TRANSITION = { type: "spring", stiffness: 400, damping: 40 } as const
 
-export const LauncherButton = ({ onClick }: { onClick: () => void }) => (
+type LauncherButtonProps = {
+  buttonRef: React.RefObject<HTMLButtonElement | null>
+  onClick: () => void
+}
+
+export const LauncherButton = ({ buttonRef, onClick }: LauncherButtonProps) => (
   <motion.button
+    ref={buttonRef}
     type="button"
     onClick={onClick}
     initial={{ opacity: 0, y: -8 }}
@@ -32,11 +38,19 @@ export const LauncherButton = ({ onClick }: { onClick: () => void }) => (
   </motion.button>
 )
 
-export const Panel = ({ chat, onClose }: { chat: AssistantChat, onClose: () => void }) => {
+type PanelProps = {
+  panelRef: React.RefObject<HTMLElement | null>
+  inputRef: React.RefObject<HTMLTextAreaElement | null>
+  chat: AssistantChat
+  onClose: () => void
+}
+
+export const Panel = ({ panelRef, inputRef, chat, onClose }: PanelProps) => {
   const scrollRef = useScrollToBottom([chat.messages, chat.streaming, chat.error])
 
   return (
     <motion.aside
+      ref={panelRef}
       role="dialog"
       aria-label={ASSISTANT_NAME}
       initial={{ x: "100%" }}
@@ -53,14 +67,18 @@ export const Panel = ({ chat, onClose }: { chat: AssistantChat, onClose: () => v
           onFiles={chat.addFiles}
           accept={UPLOAD_FILES}
           className="flex min-h-0 flex-1 flex-col">
-            <div ref={scrollRef} className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+            <div
+              ref={scrollRef}
+              role="log"
+              aria-label="Conversation"
+              className="relative flex flex-1 flex-col gap-4 overflow-y-auto p-4">
               {chat.messages.length ?
                 chat.messages.map((message, i) => <ChatTurn key={i} message={message} />) :
                 <WelcomeMessage onAsk={chat.send} disabled={chat.isPending} />}
               <StreamingReply text={chat.streaming} />
               <ChatError message={chat.error} />
             </div>
-            <PanelFooter chat={chat} />
+            <PanelFooter chat={chat} inputRef={inputRef} />
         </PdfDropZone>
     </motion.aside>
   )
@@ -72,12 +90,18 @@ const ChatTurn = ({ message }: { message: AppTypes.AssistantMessage }) => (
     <AssistantMessage><AssistantMarkdown text={message.content} /></AssistantMessage>
 )
 
+// The partial reply is kept out of the log's announcements, or screen readers would read every chunk;
+// the finished reply is announced once, when it joins the conversation
 const StreamingReply = ({ text }: { text: string | null }) => {
   if(text === null) return null
-  if(!text) return <TypingIndicator />
 
   return (
-    <AssistantMessage><AssistantMarkdown text={text} /></AssistantMessage>
+    <>
+      <span className="sr-only">{ASSISTANT_NAME} is replying</span>
+      <div aria-live="off">
+        {text ? <AssistantMessage><AssistantMarkdown text={text} /></AssistantMessage> : <TypingIndicator />}
+      </div>
+    </>
   )
 }
 
@@ -141,7 +165,12 @@ const WelcomeMessage = ({ onAsk, disabled }: { onAsk: (question: string) => void
   </AssistantMessage>
 )
 
-const PanelFooter = ({ chat }: { chat: AssistantChat }) => {
+type PanelFooterProps = {
+  chat: AssistantChat
+  inputRef: React.RefObject<HTMLTextAreaElement | null>
+}
+
+const PanelFooter = ({ chat, inputRef }: PanelFooterProps) => {
   const { draft, setDraft, isPending, attachments } = chat
   const hasFiles = attachments.ids.length > 0
   const placeholder = hasFiles ? "Ask about the attached files…" : "Ask about the Boxwood tools or insurance, or drop in files to ask about…"
@@ -155,6 +184,7 @@ const PanelFooter = ({ chat }: { chat: AssistantChat }) => {
         {/* Browse and the Accepts hint sit inside the box, like the other tools' upload inputs */}
         <div className="relative flex flex-1 [&>textarea]:pb-11">
           <textarea
+            ref={inputRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -238,13 +268,13 @@ const FilePages = ({ pages }: { pages?: number }) => {
   if(pages == null) return null
 
   return (
-    <span className="text-base-content/50">· {pages} {pages === 1 ? "page" : "pages"}</span>
+    <span className="text-base-content/60">· {pages} {pages === 1 ? "page" : "pages"}</span>
   )
 }
 
 // Claude's mark and name in its brand orange (#d97757), with the usual AI disclaimer
 const PoweredByClaude = () => (
-  <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-base-content/50">
+  <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-base-content/60">
     <img src={claudeLogo} alt="" className="size-3.5" />
     <span><b className="font-semibold tracking-wide text-[#d97757]">CLAUDE</b> is AI and can make mistakes.</span>
   </p>

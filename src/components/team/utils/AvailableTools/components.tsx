@@ -1,5 +1,5 @@
 export const ToolsLabel = () => (
-  <span className="font-mono text-[10px] font-bold tracking-widest text-base-content/50 uppercase">
+  <span className="font-mono text-[10px] font-bold tracking-widest text-base-content/60 uppercase">
     MCP Tools Available
   </span>
 )

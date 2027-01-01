@@ -66,6 +66,8 @@ export const ChatPanel = ({ chat, staged }: ChatPanelProps) => {
 
         <div
           ref={messagesRef}
+          role="log"
+          aria-label="Conversation with Claude"
           className="flex max-h-72 flex-col gap-1 overflow-y-auto"
           style={{ scrollbarWidth: "thin" }}>
             <ChatTip visible={chat.messages.length === 0} />
@@ -172,7 +174,7 @@ const EmptyZoneMsg = ({ visible }: { visible: boolean }) => {
   if(!visible) return null
 
   return (
-    <p className="m-auto text-xs text-base-content/40 italic">Drop files here</p>
+    <p className="m-auto text-xs text-base-content/60 italic">Drop files here</p>
   )
 }
 
@@ -207,7 +209,7 @@ const FileChip = ({ file, onRemove }: FileChipProps) => {
 }
 
 const ChipStatus = ({ file }: { file: StagedFile }) => {
-  if(file.status === "done") return <span className="text-success/70">✓</span>
+  if(file.status === "done") return <span className="text-success">✓</span>
   if(file.status === "error") return <span>!</span>
 
   return <span className="loading loading-spinner loading-xs text-base-content/90" />
@@ -297,7 +299,7 @@ const IntakeIssues = ({ visible }: { visible: boolean }) => {
   if(!visible) return null
 
   return (
-    <span className="text-xs font-medium text-warning">Some details need a look</span>
+    <span className="text-xs font-medium text-accent">Some details need a look</span>
   )
 }
 
@@ -334,7 +336,7 @@ const IntakeInput = ({ field, staged }: IntakeInputProps) => {
     <div className={`flex flex-col gap-1 ${ wide }`}>
       <label htmlFor={inputId} className="text-xs font-medium text-base-content/70">
         {field.label}
-        {field.hint && <span className="ml-1.5 font-normal text-base-content/50 italic">{field.hint}</span>}
+        {field.hint && <span className="ml-1.5 font-normal text-base-content/60 italic">{field.hint}</span>}
       </label>
       <IntakeControl
         id={inputId}
@@ -389,7 +391,7 @@ const IntakeControl = ({ id, field, staged }: { id: string, field: IntakeField, 
         aria-invalid={openEnrollmentInvalid(values) || undefined}
         onChange={(e) => staged.setIntakeValue("oe_start", e.target.value)}
         className={inputClass} />
-      <span aria-hidden className="text-base-content/50">–</span>
+      <span aria-hidden className="text-base-content/60">–</span>
       <input
         type="date"
         aria-label="Open enrollment ends"
@@ -502,7 +504,7 @@ const RowInputs = ({ id, label, row, markBad, onChange }: RowInputsProps) => (
             onBlur={part === "phone" ? () => onChange(part, formatPhone(value)) : undefined}
             placeholder={placeholder}
             className={`${ inputClass } peer user-invalid:border-2 user-invalid:border-warning ${ filledBad ? "border-2 border-warning" : "" }`} />
-          <p className={`mt-1 text-xs text-warning peer-user-invalid:block ${ filledBad ? "block" : "hidden" }`}>{error}</p>
+          <p className={`mt-1 text-xs text-accent peer-user-invalid:block ${ filledBad ? "block" : "hidden" }`}>{error}</p>
         </div>
       )
     })}
@@ -680,7 +682,7 @@ const DateRangeError = ({ visible }: { visible: boolean }) => {
   if(!visible) return null
 
   return (
-    <span role="alert" className="text-xs text-warning">The end date has to be after the start date.</span>
+    <span role="alert" className="text-xs text-accent">The end date has to be after the start date.</span>
   )
 }
 
@@ -689,7 +691,7 @@ const PlanYearWarning = ({ visible, year }: { visible: boolean, year: number | n
   if(!visible) return null
 
   return (
-    <span role="status" className="text-xs text-warning">Outside the {year} plan year — check this before drafting.</span>
+    <span role="status" className="text-xs text-accent">Outside the {year} plan year — check this before drafting.</span>
   )
 }
 
@@ -702,7 +704,7 @@ const SourceNote = ({ source }: { source?: FieldSource }) => {
 
   return (
     <span className="flex flex-col pl-2 text-xs">
-      <span className={`truncate ${ priorGuide ? "text-warning" : "text-base-content/60" }`} title={source.filename}>
+      <span className={`truncate ${ priorGuide ? "text-accent" : "text-base-content/60" }`} title={source.filename}>
         {priorGuide ?
           "From last year's guide — check it" :
           <><span className="italic">From</span> <span className="font-semibold text-primary">{source.filename}</span></>}
@@ -717,7 +719,7 @@ const FilesDisagree = ({ others }: { others: FieldSource["others"] }) => {
 
   return (
     <details className="text-base-content/60">
-      <summary className="cursor-pointer text-warning">Files disagree ({others.length + 1})</summary>
+      <summary className="cursor-pointer text-accent">Files disagree ({others.length + 1})</summary>
       <ul className="mt-0.5 ml-4 list-disc">
         {others.map((other, i) => (
           <li key={i}><span className="font-medium text-base-content/80">{other.label}</span> in {other.filename}</li>
@@ -928,7 +930,7 @@ const GuideRow = ({ guide, isOwner, rowRefs, highlighted, focused }: GuideRowPro
               isPending={isDeleting}
               onConfirm={() => deleteGuide(guide.id, { onSuccess: () => toastDeleted(clientName(guide)) })} />
           </div>
-          <div className="flex items-center justify-center gap-2 text-xs text-base-content/50 italic sm:justify-end">
+          <div className="flex items-center justify-center gap-2 text-xs text-base-content/60 italic sm:justify-end">
             <CreatedAt guide={guide} />
           </div>
         </div>
@@ -1007,7 +1009,7 @@ const FailedMsg = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
   if(guide.status !== "failed") return null
 
   if(isHeld(guide)) return (
-    <span className="text-sm text-warning">
+    <span className="text-sm text-accent">
       {guide.error ?? "A few details still need an answer before the guide can be built."}
       {guide.files ? " The last build is still below." : ""}
     </span>
@@ -1033,7 +1035,7 @@ const Counts = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
 }
 
 const NOTICE_TONES = {
-  warning: "text-warning",
+  warning: "text-accent",
   error: "text-error",
   info: "text-info",
 }
@@ -1065,7 +1067,7 @@ const SourceList = ({ sources }: { sources: AppTypes.BenefitsGuideEntry["sources
     <ul className="mt-1 flex flex-wrap gap-1.5">
       {sources.map((source) => (
         <li key={source.id} title={`${ ROLE_LABELS[source.role] }: ${ source.filename }`} className="badge badge-ghost badge-sm max-w-56 gap-1 rounded-sm">
-          <span className="text-base-content/50">{ROLE_LABELS[source.role]}</span>
+          <span className="text-base-content/60">{ROLE_LABELS[source.role]}</span>
           <span className="truncate">{source.filename}</span>
         </li>
       ))}
@@ -1240,7 +1242,7 @@ const UnansweredMsg = ({ count }: { count: number }) => {
   if(count === 0) return null
 
   return (
-    <span className="text-xs text-warning sm:mr-auto">
+    <span className="text-xs text-accent sm:mr-auto">
       {count} {count === 1 ? "question still needs" : "questions still need"} an answer to build — "Leave it out" is fine
     </span>
   )
@@ -1437,6 +1439,7 @@ const ClaudeLoading = ({ visible }: { visible: boolean }) => {
       <div className="chat-header text-xs font-semibold text-accent">Claude</div>
       <div className="chat-bubble bg-accent/20">
         <span className="loading loading-dots loading-sm" />
+        <span className="sr-only">Claude is working on a reply</span>
       </div>
     </div>
   )

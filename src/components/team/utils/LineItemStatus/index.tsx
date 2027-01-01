@@ -36,7 +36,7 @@ function LineItemStatus({ lines, pendingTitle, completeTitle }: LineItemStatusPr
 
 const LineItem = ({ line, pendingTitle }: { line: LineStatus, pendingTitle: string }) => {
   const title = line.renewed ? "Renewed" : pendingTitle
-  const textColor = line.renewed ? "text-success/70" : "text-base-content/35"
+  const textColor = line.renewed ? "text-success" : "text-base-content/60"
 
   return (
     <li title={title} className={textColor}>
@@ -46,7 +46,7 @@ const LineItem = ({ line, pendingTitle }: { line: LineStatus, pendingTitle: stri
 }
 
 const CompleteBadge = ({ title }: { title: string }) => (
-  <span title={title} className="badge badge-soft badge-success badge-sm cursor-default rounded-sm border-success/30 text-success/70 not-italic">
+  <span title={title} className="badge badge-soft badge-success badge-sm cursor-default rounded-sm border-success/30 text-success not-italic">
     ✓ Complete
   </span>
 )

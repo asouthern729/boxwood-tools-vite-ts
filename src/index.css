@@ -183,6 +183,11 @@
     font-family: var(--font-mono);
   }
 
+  /* Tailwind's default 50% falls short of 4.5:1 contrast */
+  ::placeholder {
+    color: color-mix(in oklab, currentcolor 60%, transparent);
+  }
+
   ::selection {
     background: color-mix(in oklch, var(--color-secondary) 20%, transparent);
   }

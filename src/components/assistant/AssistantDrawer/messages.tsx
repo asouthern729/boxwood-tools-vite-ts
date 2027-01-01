@@ -41,7 +41,7 @@ export const TypingIndicator = () => (
   <div className="flex items-start gap-2">
     <LogoDisc size="size-8" />
     <div className="rounded-box rounded-tl-none bg-base-200 px-3 py-2.5">
-      <span className="loading loading-dots loading-sm text-primary" aria-label="Boxwood Assistant is typing" />
+      <span className="loading loading-dots loading-sm text-primary" />
     </div>
   </div>
 )
