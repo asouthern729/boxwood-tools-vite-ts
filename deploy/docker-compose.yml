@@ -113,3 +113,38 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 2g
+  # Daily AMS360 sync, 07:30 Central (ams360-etl repo). Emails ALERT_TO when a run fails. Goes unhealthy
+  # when a run is missed or that email can't be sent, which the host's container watchdog reports.
+  ams360-etl:
+    image: ghcr.io/asouthern729/ams360-etl:1.0.0
+    container_name: ams360-etl
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      HOME: /tmp
+      PGHOST: ${PGHOST}
+      PGPORT: ${PGPORT}
+      PGDATABASE: ${PGDATABASE}
+      # The sync writes to afw_*; the PGUSER the other services share is read-only.
+      PGUSER: ${ETL_PGUSER:?set ETL_PGUSER to the role the AMS360 sync writes with}
+      PGPASSWORD: ${ETL_PGPASSWORD:?set ETL_PGPASSWORD}
+
+      DATA_LAKE_CLIENT_ID: ${DATA_LAKE_CLIENT_ID:?set DATA_LAKE_CLIENT_ID}
+      DATA_LAKE_SECRET: ${DATA_LAKE_SECRET:?set DATA_LAKE_SECRET}
+
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      MAIL_FROM: ${MAIL_FROM}
+      ALERT_TO: ${ALERT_TO}
+    user: "1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - /var/log/boxwood-mcp/syncs:/var/log/boxwood-mcp/syncs
+      # summary.json for the status page; nginx serves it from the host.
+      - /var/www/ams360-sync:/var/www/ams360-sync
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
