@@ -5,7 +5,7 @@ function BackToTopButton() {
     <button
       type="button"
       onClick={scrollToTop}
-      className="btn btn-outline btn-neutral btn-md mx-auto mb-10 flex rounded-xs">
+      className="btn btn-ghost text-secondary btn-md mx-auto mb-10 flex rounded-xs">
         Back To Top
     </button>
   )
