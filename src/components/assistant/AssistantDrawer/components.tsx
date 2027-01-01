@@ -45,6 +45,12 @@ type PanelProps = {
   onClose: () => void
 }
 
+// Stays mounted while the drawer is closed: screen readers only announce changes to a region that's
+// already on the page, and asking a question can open the drawer
+export const ReplyStatus = ({ isPending }: { isPending: boolean }) => (
+  <span role="status" className="sr-only">{isPending && `${ ASSISTANT_NAME } is replying`}</span>
+)
+
 export const Panel = ({ panelRef, inputRef, chat, onClose }: PanelProps) => {
   const scrollRef = useScrollToBottom([chat.messages, chat.streaming, chat.error])
 
@@ -96,12 +102,9 @@ const StreamingReply = ({ text }: { text: string | null }) => {
   if(text === null) return null
 
   return (
-    <>
-      <span className="sr-only">{ASSISTANT_NAME} is replying</span>
-      <div aria-live="off">
-        {text ? <AssistantMessage><AssistantMarkdown text={text} /></AssistantMessage> : <TypingIndicator />}
-      </div>
-    </>
+    <div aria-live="off">
+      {text ? <AssistantMessage><AssistantMarkdown text={text} /></AssistantMessage> : <TypingIndicator />}
+    </div>
   )
 }
 

@@ -2,8 +2,11 @@ import { NavLink } from "react-router"
 import magpie from "@assets/magpie.png"
 import boxwoodLogo from "@assets/boxwood-logo.png"
 import { NAV_LINKS } from "../utils"
-import { FOOTER_EXT_LINKS, MAIN_CONTENT_ID, skipToContent } from "./utils"
+import { FOOTER_EXT_LINKS, MAIN_CONTENT_ID, PAGE_TOP_ID, skipToContent } from "./utils"
 import { FOOTER_MESSAGE_SLOT_ID } from "@components/team/utils/FooterMessage/utils"
+
+// Where Back To Top puts focus: ahead of everything else, so Tab goes to the skip link next
+export const PageTop = () => <span id={PAGE_TOP_ID} tabIndex={-1} className="sr-only" />
 
 // First stop for keyboard users; hidden until focused
 export const SkipLink = () => (

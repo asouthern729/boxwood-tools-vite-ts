@@ -18,6 +18,7 @@ function Layout() {
   return (
     <AssistantProvider>
       <div className="relative flex flex-col w-full min-h-screen lg:h-full">
+        <Components.PageTop />
         <Components.SkipLink />
         <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
           <AssistantDrawer />

@@ -4,6 +4,7 @@ export const FOOTER_EXT_LINKS = [
   { href: "https://mcp.boxwoodins.com/roadmap/", label: "Roadmap" },
 ]
 
+export const PAGE_TOP_ID = "page-top"
 export const MAIN_CONTENT_ID = "main-content"
 
 // Moves focus without following the #hash, which would add a history entry and lose the open document's state

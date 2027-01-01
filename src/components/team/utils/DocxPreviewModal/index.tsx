@@ -24,7 +24,7 @@ function DocxPreviewModal({ title, open, onClose, fetchBlob, footerActions }: Do
       <div className="modal-box max-h-[85vh] max-w-4xl">
         <h3 className="mb-4 text-lg font-bold">{title}</h3>
 
-        {isLoading && <LoadingMsg />}
+        {open && isLoading && <LoadingMsg />}
         {error && <ErrorMsg message={error} />}
 
         <div

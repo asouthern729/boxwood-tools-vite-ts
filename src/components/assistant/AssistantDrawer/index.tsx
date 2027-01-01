@@ -16,6 +16,7 @@ function AssistantDrawer() {
 
   return (
     <>
+      <Components.ReplyStatus isPending={chat.isPending} />
       <AnimatePresence initial={false}>
         {!open && 
           <Components.LauncherButton 
