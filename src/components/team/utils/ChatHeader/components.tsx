@@ -11,7 +11,7 @@ export const Title = () => (
 )
 
 export const ShortcutHint = () => (
-  <span className="hidden items-center gap-1.5 text-[11px] text-base-content/40 sm:flex">
+  <span className="hidden items-center gap-1.5 text-[11px] text-base-content/60 sm:flex">
     <kbd className="kbd kbd-sm">/</kbd>
     to jump to Claude chat
   </span>

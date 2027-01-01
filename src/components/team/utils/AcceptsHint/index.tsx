@@ -26,7 +26,7 @@ function AcceptsHint({ accept, iconClassName = "size-4" }: AcceptsHintProps) {
   const label = `Tool accepts ${ accept.flatMap((kind) => FILE_KINDS[kind].extensions).map((ext) => (ext === "pdf" ? "PDF" : `.${ ext }`)).join(", ") }`
 
   return (
-    <span title={label} aria-label={label} className="flex shrink-0 cursor-default items-center gap-1 text-xs text-base-content italic opacity-50">
+    <span title={label} aria-label={label} className="flex shrink-0 cursor-default items-center gap-1 text-xs text-base-content italic opacity-60">
       <span aria-hidden className="mr-0.5 max-[380px]:hidden">Accepts</span>
       {accept.map((kind) => (
         <img

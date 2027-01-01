@@ -1,7 +1,13 @@
+import { useDelayedAnnouncement } from "./hooks"
+
 function LoadingMsg() {
+  const announcement = useDelayedAnnouncement("Loading…")
 
   return (
-    <p className="py-8 text-center text-base-content/70">Loading&hellip;</p>
+    <div className="relative py-8 text-center text-base-content/70">
+      <p aria-hidden>Loading&hellip;</p>
+      <span role="status" className="sr-only">{announcement}</span>
+    </div>
   )
 }
 

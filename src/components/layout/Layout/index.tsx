@@ -1,5 +1,6 @@
 import { Outlet } from "react-router"
-import { useRememberSection } from './hooks'
+import { useRememberSection, usePageTitle } from './hooks'
+import { MAIN_CONTENT_ID } from './utils'
 
 // Components
 import * as Components from './components'
@@ -12,10 +13,13 @@ import Toasts from '../Toast'
 
 function Layout() {
   useRememberSection()
+  usePageTitle()
 
   return (
     <AssistantProvider>
       <div className="relative flex flex-col w-full min-h-screen lg:h-full">
+        <Components.PageTop />
+        <Components.SkipLink />
         <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
           <AssistantDrawer />
           <LogoutButton />
@@ -23,7 +27,7 @@ function Layout() {
         </div>
         <Components.Header />
         <Nav />
-        <main className="flex flex-col lg:flex-1">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none flex flex-col lg:flex-1">
           <div className="relative m-auto w-full px-4 lg:h-full lg:flex-1 xl:px-0 xl:w-[90%] 2xl:w-[80%]">
             <Outlet />
           </div>

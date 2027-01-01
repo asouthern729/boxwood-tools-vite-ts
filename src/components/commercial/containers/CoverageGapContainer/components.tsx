@@ -60,6 +60,8 @@ export const ChatPanel = ({ chat, staged }: ChatPanelProps) => {
 
         <div
           ref={messagesRef}
+          role="log"
+          aria-label="Conversation with Claude"
           className="flex max-h-72 flex-col gap-1 overflow-y-auto"
           style={{ scrollbarWidth: "thin" }}>
             <ChatTip visible={chat.messages.length === 0} />
@@ -185,7 +187,7 @@ const NotesLength = ({ length }: { length: number }) => {
   if(length < MAX_NOTES_LENGTH * 0.8) return null
 
   return (
-    <span className="self-end text-xs text-base-content/50">{length} / {MAX_NOTES_LENGTH}</span>
+    <span className="self-end text-xs text-base-content/60">{length} / {MAX_NOTES_LENGTH}</span>
   )
 }
 
@@ -193,7 +195,7 @@ const EmptyZoneMsg = ({ visible }: { visible: boolean }) => {
   if(!visible) return null
 
   return (
-    <p className="m-auto text-xs text-base-content/40 italic">Drop files here</p>
+    <p className="m-auto text-xs text-base-content/60 italic">Drop files here</p>
   )
 }
 
@@ -227,7 +229,7 @@ const FileChip = ({ file, onRemove }: FileChipProps) => {
 }
 
 const ChipStatus = ({ file }: { file: StagedFile }) => {
-  if(file.status === "done") return <span className="text-success/70">✓</span>
+  if(file.status === "done") return <span className="text-success">✓</span>
   if(file.status === "error") return <span>!</span>
 
   return <span className="loading loading-spinner loading-xs text-base-content/90" />
@@ -440,7 +442,7 @@ const AnalysisRow = ({ analysis, canDelete, rowRefs, highlighted }: AnalysisRowP
             onConfirm={() => deleteAnalysis(analysis.id, { onSuccess: () => toastDeleted(clientName(analysis)) })} />
           <AnalysisActions analysis={analysis} />
         </div>
-        <div className="flex items-center justify-center gap-2 text-xs text-base-content/50 italic sm:justify-end">
+        <div className="flex items-center justify-center gap-2 text-xs text-base-content/60 italic sm:justify-end">
           <CreatedAt analysis={analysis} />
         </div>
       </div>
@@ -539,7 +541,7 @@ const NotesBadge = ({ visible, notes }: { visible: boolean, notes?: string }) =>
   if(!visible) return null
 
   return (
-    <span title={notes ?? "Run with account notes"} className="text-xs text-base-content/50 italic">Includes account notes</span>
+    <span title={notes ?? "Run with account notes"} className="text-xs text-base-content/60 italic">Includes account notes</span>
   )
 }
 
@@ -681,6 +683,7 @@ const ClaudeLoading = ({ visible }: { visible: boolean }) => {
       <div className="chat-header text-xs font-semibold text-accent">Claude</div>
       <div className="chat-bubble bg-accent/20">
         <span className="loading loading-dots loading-sm" />
+        <span className="sr-only">Claude is working on a reply</span>
       </div>
     </div>
   )
