@@ -1,5 +1,6 @@
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 import { UPLOAD_FILES } from "@components/team/utils/PdfDropZone/utils"
 
@@ -99,3 +100,12 @@ export const profileSummary = (profile: AppTypes.PolicyCheckProfile) =>
   [profile.carrier, profile.policy_number, profile.policy_period].filter(Boolean).join(" · ")
 
 export const isPolicyCheckCall = (call: { name: string }) => call.name.endsWith("policy_check")
+
+// Only finished reports can be opened
+export const previewDocuments = (groups: AppTypes.PolicyCheckGroup[]): PreviewDocument[] =>
+  groups.flatMap((group) => group.checks).flatMap((check) => check.status === "done" && check.filename ? [{
+    id: check.id,
+    filename: check.filename,
+    title: clientName(check),
+    shareName: `${ clientName(check) } Policy Check`,
+  }] : [])

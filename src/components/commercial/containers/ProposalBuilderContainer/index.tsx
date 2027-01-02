@@ -35,6 +35,7 @@ function ProposalBuilderContainer() {
             onScopeChange={setScope}
             scrollSignal={scrollSignal} />
         )}
+        {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>
     </FadeIn>
   )

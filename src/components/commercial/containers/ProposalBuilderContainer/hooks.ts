@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from '@context/App/AppActions'
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
@@ -17,9 +16,10 @@ const PREPARED_BY_KEY = "boxwood_proposal_builder_prepared_by"
 const ATTACHMENT_POLL_MS = 4000
 const BUILD_MESSAGE = "Build the proposal from these files."
 
-export const useProposalManifest = (scope: AppTypes.ProposalScope) => useQuery({
+export const useProposalManifest = (scope: AppTypes.ProposalScope, enabled = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getProposalManifest(scope),
+  enabled,
   placeholderData: keepPreviousData,
 })
 
@@ -35,9 +35,6 @@ export const useDeleteProposalFile = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY }),
   })
 }
-
-export const usePreviewProposalFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getProposalFileBlob(filename, true), [filename]))
 
 type StagedAttachment = ChatAttachment & { id?: string }
 

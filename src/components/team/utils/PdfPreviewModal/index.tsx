@@ -1,5 +1,8 @@
 import { useHandlePdfPreviewModal } from "./hooks"
 
+// Types
+import type { ReactNode } from "react"
+
 // Components
 import LoadingMsg from "@components/team/utils/LoadingMsg"
 import ErrorMsg from "@components/team/utils/ErrorMsg"
@@ -10,10 +13,11 @@ type PdfPreviewModalProps = {
   open: boolean
   onClose: () => void
   fetchBlob: () => Promise<Blob>
+  footerActions?: ReactNode
 }
 
 // Shows a PDF in the browser's own viewer
-function PdfPreviewModal({ title, open, onClose, fetchBlob }: PdfPreviewModalProps) {
+function PdfPreviewModal({ title, open, onClose, fetchBlob, footerActions }: PdfPreviewModalProps) {
   const { url, error, dialogRef } = useHandlePdfPreviewModal(open, fetchBlob)
 
   return (
@@ -30,7 +34,9 @@ function PdfPreviewModal({ title, open, onClose, fetchBlob }: PdfPreviewModalPro
             className="h-[65vh] w-full rounded-box border border-base-300 bg-white" />
         )}
 
-        <PreviewModal.ModalActions />
+        <PreviewModal.ModalActions>
+          {footerActions}
+        </PreviewModal.ModalActions>
       </div>
       <PreviewModal.ModalBackdrop />
     </dialog>

@@ -10,6 +10,7 @@ import LoginButton from '../LoginButton'
 import AssistantDrawer from '@components/assistant/AssistantDrawer'
 import { AssistantProvider } from '@components/assistant/AssistantContext'
 import Toasts from '../Toast'
+import JobToasts from '../JobToasts'
 
 function Layout() {
   useRememberSection()
@@ -36,6 +37,7 @@ function Layout() {
         <Components.Footer />
       </div>
       <Toasts />
+      <JobToasts />
     </AssistantProvider>
   )
 }

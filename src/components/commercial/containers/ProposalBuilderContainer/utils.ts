@@ -1,5 +1,7 @@
+import { documentId } from "@utils/hooks"
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 import { UPLOAD_FILES } from "@components/team/utils/PdfDropZone/utils"
 
@@ -51,3 +53,11 @@ export const formatTimestamp = (dateStr: string) => {
   const date = new Date(dateStr)
   return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 }
+
+export const previewDocuments = (groups: AppTypes.ProposalGroup[]): PreviewDocument[] =>
+  groups.flatMap((group) => group.proposals).map((proposal) => ({
+    id: documentId(proposal),
+    filename: proposal.filename,
+    title: proposal.client_name,
+    shareName: `${ proposal.client_name } Proposal`,
+  }))

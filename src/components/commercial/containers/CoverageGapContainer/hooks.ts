@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
-import { useChatSession } from "@utils/hooks"
+import { useChatSession, heldQuery } from "@utils/hooks"
 import * as AppActions from '@context/App/AppActions'
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
 import { sortAnalyses, hasRunningAnalysis, startsAnalysis, clientName } from "./utils"
@@ -10,6 +9,7 @@ import { sortAnalyses, hasRunningAnalysis, startsAnalysis, clientName } from "./
 // Types
 import type { QueryClient } from "@tanstack/react-query"
 import type * as AppTypes from "@context/App/types"
+import type { FocusSignal } from "@utils/hooks"
 import type { ChatAttachment } from "@components/team/utils/ChatInput/types"
 
 const MANIFEST_QUERY_KEY = ["coverage-gap-manifest"]
@@ -17,9 +17,9 @@ const CHAT_SESSION_KEY = "boxwood_coverage_gap_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const useCoverageGapManifest = (scope: AppTypes.CoverageGapScope) => useQuery({
+export const useCoverageGapManifest = (scope: AppTypes.CoverageGapScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
-  queryFn: () => AppActions.getCoverageGapManifest(scope),
+  ...heldQuery(enabled, () => AppActions.getCoverageGapManifest(scope)),
   placeholderData: keepPreviousData,
   // Analyses run a few minutes in the background; keep polling until none are left running
   refetchInterval: (query) => (hasRunningAnalysis(query.state.data) ? RUNNING_POLL_MS : false),
@@ -37,9 +37,6 @@ export const useDeleteCoverageGapAnalysis = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY }),
   })
 }
-
-export const usePreviewCoverageGapFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getCoverageGapFileBlob(filename, true), [filename]))
 
 // Ids of every file any cached analysis already owns, so the drop zone can let go of them
 const cachedSourceIds = (queryClient: QueryClient) =>
@@ -220,9 +217,10 @@ export const useHandleChatPanel = (chat: CoverageGapChat, staged: GapFiles) => {
   return { messagesRef, send, run, canRun, draft, setDraft }
 }
 
-export const useHandleAnalysisList = (groups: AppTypes.CoverageGapGroup[], scrollSignal: number) => {
+export const useHandleAnalysisList = (groups: AppTypes.CoverageGapGroup[], scrollSignal: number, focus: FocusSignal) => {
   const rowRefs = useRef(new Map<string, HTMLLIElement>())
   const lastHandledSignal = useRef(0)
+  const lastHandledFocus = useRef(0)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -241,14 +239,40 @@ export const useHandleAnalysisList = (groups: AppTypes.CoverageGapGroup[], scrol
     highlightTimeoutRef.current = setTimeout(() => setHighlightedId(null), 2000)
   }, [groups, scrollSignal])
 
+  useEffect(() => {
+    if(!focus || focus.n === lastHandledFocus.current) return
+
+    // The row may not be rendered until the refetched manifest lands; try again on the next render
+    const row = rowRefs.current.get(focus.id)
+    if(!row) return
+    lastHandledFocus.current = focus.n
+
+    row.scrollIntoView({ behavior: "smooth", block: "center" })
+    clearTimeout(highlightTimeoutRef.current)
+    setHighlightedId(focus.id)
+    highlightTimeoutRef.current = setTimeout(() => setHighlightedId(null), 2000)
+  })
+
   useEffect(() => () => clearTimeout(highlightTimeoutRef.current), [])
 
   return { rowRefs, highlightedId }
 }
 
-export const useHandleAnalysisSection = (analyses: AppTypes.CoverageGapEntry[], order: string) => {
+export const useHandleAnalysisSection = (analyses: AppTypes.CoverageGapEntry[], order: string, focus: FocusSignal) => {
   const sorted = sortAnalyses(analyses, order)
   const [page, setPage] = useState(0)
+
+  // Jump to the page holding an analysis that was just asked for (once it's in the list)
+  const focusIndex = focus ? sorted.findIndex((entry) => entry.id === focus.id) : -1
+  const focusPage = focusIndex >= 0 ? Math.floor(focusIndex / PAGE_SIZE) : -1
+  const jump = focus && focusPage >= 0 ? `${ focus.n }:${ focusPage }` : null
+  const [lastJump, setLastJump] = useState<string | null>(null)
+  // Set while rendering, not in an effect, so the row is there when the list goes to scroll to it
+  if(jump !== lastJump) {
+    setLastJump(jump)
+    if(jump) setPage(focusPage)
+  }
+
   const currentPage = Math.min(page, Math.max(Math.ceil(sorted.length / PAGE_SIZE) - 1, 0))
   const pageAnalyses = sorted.slice(currentPage * PAGE_SIZE, currentPage * PAGE_SIZE + PAGE_SIZE)
   const sectionRef = useRef<HTMLDivElement>(null)

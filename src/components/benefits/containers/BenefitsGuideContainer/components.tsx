@@ -1,19 +1,24 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadBenefitsGuideFile, useDownloadBenefitsGuidePdf, useDeleteBenefitsGuide, usePreviewBenefitsGuideFile, useHandleChatPanel, useHandleGuideList, useHandleGuideSection, useHandleConfirmButton, useAnnounceReadErrors, useAnnounceReadDone, useGuideAnswers, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, EMPTY_ROW, LEAVE_IT_OUT, isHeld, ZONES, INTAKE_FIELDS, CONTACT_FIELDS, CONTACT_PARTS, contactPartError, formatPhone, PLAN_YEAR_OTHER, planYearOptions, intakeCounts, calendarPlanYear, outsidePlanYear, openEnrollmentInvalid, dayAfter, GUIDE_ORDER_OPTIONS, ROLE_LABELS, clientName, filterGuides, formatTimestamp, countsSummary, groupByTopic, profileSummary } from "./utils"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
+import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
+import { useDownloadBenefitsGuideFile, useDownloadBenefitsGuidePdf, useDeleteBenefitsGuide, useHandleChatPanel, useHandleGuideList, useHandleGuideSection, useHandleConfirmButton, useAnnounceReadErrors, useAnnounceReadDone, useGuideAnswers, announceReading, useBenefitsGuideManifest } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, EMPTY_ROW, LEAVE_IT_OUT, isHeld, ZONES, INTAKE_FIELDS, CONTACT_FIELDS, CONTACT_PARTS, contactPartError, formatPhone, PLAN_YEAR_OTHER, planYearOptions, intakeCounts, calendarPlanYear, outsidePlanYear, openEnrollmentInvalid, dayAfter, GUIDE_ORDER_OPTIONS, ROLE_LABELS, clientName, filterGuides, formatTimestamp, countsSummary, groupByTopic, profileSummary, previewDocuments, overviewDocumentId } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
 
+// Actions
+import * as AppActions from "@context/App/AppActions"
+
 // Types
+import type { FocusSignal } from "@utils/hooks"
 import type * as AppTypes from "@context/App/types"
-import type { BenefitsGuideChat, BenefitsFiles, StagedFile, FocusSignal } from "./hooks"
+import type { BenefitsGuideChat, BenefitsFiles, StagedFile } from "./hooks"
 import type { ZoneConfig, IntakeField, IntakeKeyName, FieldSource, ContactRow } from "./utils"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import ChatHeader from "@components/team/utils/ChatHeader"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import CustomerSearch from "@components/team/utils/CustomerSearch"
@@ -738,10 +743,8 @@ type GuideListProps = {
 
 export const GuideList = ({ manifest, scope, onScopeChange, focus }: GuideListProps) => {
   const { rowRefs, highlightedId } = useHandleGuideList(focus)
-  const [searchQuery, setSearchQuery] = useState("")
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterGuides, (group) => group.guides, focus)
   const [order, setOrder] = useState(GUIDE_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterGuides(manifest.groups, searchQuery)
 
   return (
     <>
@@ -766,7 +769,7 @@ export const GuideList = ({ manifest, scope, onScopeChange, focus }: GuideListPr
             viewerSub={manifest.viewer_sub}
             rowRefs={rowRefs.current}
             highlightedId={highlightedId}
-            focusId={focus?.id ?? null} />
+            focus={focus} />
         ))}
       </div>
       <DownloadOdometer tool="benefits-guide" />
@@ -857,11 +860,11 @@ type GuideSectionProps = {
   viewerSub: string
   rowRefs: Map<string, HTMLLIElement>
   highlightedId: string | null
-  focusId: string | null
+  focus: FocusSignal
 }
 
-const GuideSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focusId }: GuideSectionProps) => {
-  const { pageGuides, currentPage, totalItems, setPage, sectionRef } = useHandleGuideSection(group.guides, order, focusId)
+const GuideSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focus }: GuideSectionProps) => {
+  const { pageGuides, currentPage, totalItems, setPage, sectionRef } = useHandleGuideSection(group.guides, order, focus)
 
   const title = scope === "mine" ?
     "Created By Me" :
@@ -886,7 +889,7 @@ const GuideSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, 
               isOwner={guide.created_by.sub === viewerSub}
               rowRefs={rowRefs}
               highlighted={guide.id === highlightedId}
-              focused={guide.id === focusId} />
+              focused={guide.id === focus?.id} />
           ))}
         </ul>
         <Pagination
@@ -1095,12 +1098,12 @@ const GuideDownloads = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
       <DownloadRow
         label="Benefits Guide"
         pages={guide.pages?.guide}
-        title={clientName(guide)}
+        docId={guide.id}
         filename={guide.files.guide} />
       <DownloadRow
         label="2-Page Overview"
         pages={guide.pages?.overview}
-        title={`${ clientName(guide) } — Overview`}
+        docId={overviewDocumentId(guide)}
         filename={guide.files.overview} />
     </div>
   )
@@ -1109,14 +1112,14 @@ const GuideDownloads = ({ guide }: { guide: AppTypes.BenefitsGuideEntry }) => {
 type DownloadRowProps = {
   label: string
   pages?: number
-  title: string
+  docId: string
   filename: string
 }
 
-const DownloadRow = ({ label, pages, title, filename }: DownloadRowProps) => {
+const DownloadRow = ({ label, pages, docId, filename }: DownloadRowProps) => {
   const { mutate: downloadFile, isPending: isDownloading } = useDownloadBenefitsGuideFile()
   const { mutate: downloadPdf, isPending: isDownloadingPdf, error: pdfError } = useDownloadBenefitsGuidePdf()
-  const preview = usePreviewBenefitsGuideFile(filename)
+  const { openDocument } = useDocumentParam()
 
   return (
     <div className="flex flex-col items-center gap-2 sm:flex-row">
@@ -1125,7 +1128,7 @@ const DownloadRow = ({ label, pages, title, filename }: DownloadRowProps) => {
         {pages != null && <span className="ml-2 text-xs font-normal text-base-content/60">{pages} pp</span>}
       </span>
       <div className="flex flex-wrap justify-center gap-2">
-        <PreviewButton onClick={preview.show} />
+        <PreviewButton onClick={() => openDocument(docId)} />
         <DownloadButton
           label="Word"
           title="Download as Word (.docx)"
@@ -1137,11 +1140,6 @@ const DownloadRow = ({ label, pages, title, filename }: DownloadRowProps) => {
           isPending={isDownloadingPdf}
           onClick={() => downloadPdf(filename)} />
       </div>
-      <DocxPreviewModal
-        title={title}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </div>
   )
 }
@@ -1312,6 +1310,24 @@ const LeaveOutButton = ({ visible, disabled, onClick }: { visible: boolean, disa
       className="btn btn-ghost btn-xs shrink-0 hover:bg-secondary hover:text-white">
         Leave it out
     </button>
+  )
+}
+
+// The page's preview modal. The list starts on the viewer's own documents, so a link to a
+// colleague's is looked up among everyone's
+export const DocumentPreview = ({ manifest }: { manifest: AppTypes.BenefitsGuideManifest }) => {
+  const documents = previewDocuments(manifest.groups)
+  const everyone = useBenefitsGuideManifest("all", useNeedsLookup(documents))
+
+  return (
+    <Preview
+      documents={documents}
+      everyone={{
+        documents: previewDocuments(everyone.data?.groups ?? []),
+        isSearching: everyone.isPending || everyone.isFetching,
+        isError: everyone.isError,
+      }}
+      getFile={AppActions.getBenefitsGuideFileBlob} />
   )
 }
 

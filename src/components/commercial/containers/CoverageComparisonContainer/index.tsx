@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRowFocus } from '@utils/hooks'
 import { useCoverageComparisonChat, useComparisonFiles, useCoverageComparisonManifest } from './hooks'
 
 // Types
@@ -15,6 +16,7 @@ function CoverageComparisonContainer() {
   const { data: manifest, isLoading, isError } = useCoverageComparisonManifest(scope)
   const staged = useComparisonFiles()
   const chat = useCoverageComparisonChat(staged)
+  const focus = useRowFocus(null)
 
   return (
     <FadeIn>
@@ -30,8 +32,10 @@ function CoverageComparisonContainer() {
             manifest={manifest}
             scope={scope}
             onScopeChange={setScope}
-            scrollSignal={chat.scrollSignal} />
+            scrollSignal={chat.scrollSignal}
+            focus={focus} />
         )}
+        {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>
     </FadeIn>
   )

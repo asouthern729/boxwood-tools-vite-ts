@@ -1,5 +1,7 @@
+import { documentId } from "@utils/hooks"
 // Types
 import type { WorkBook } from 'xlsx'
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type * as AppTypes from '@context/App/types'
 
 export const AVAILABLE_MCP_TOOLS = [
@@ -70,3 +72,15 @@ export const formatCurrency = (n: number) =>
 
 export const formatPercentChange = (n: number) =>
   `${ n > 0 ? "+" : "" }${ n.toFixed(2) }%`
+
+type PremiumChangeDocument = PreviewDocument & { term: AppTypes.PersonalPremiumChangeManifestEntry["term"] }
+
+export const previewDocuments = (groups: AppTypes.PersonalPremiumChangeCsrGroup[]): PremiumChangeDocument[] =>
+  groups.flatMap((group) => group.summaries).map((summary) => ({
+    id: documentId(summary),
+    filename: summary.filename,
+    title: summary.client_name,
+    shareName: `${ summary.client_name } Premium Change Workbook`,
+    format: "xlsx",
+    term: summary.term,
+  }))

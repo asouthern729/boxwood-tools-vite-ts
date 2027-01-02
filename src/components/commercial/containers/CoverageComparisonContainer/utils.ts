@@ -1,5 +1,6 @@
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 import { UPLOAD_FILES } from "@components/team/utils/PdfDropZone/utils"
 
@@ -89,3 +90,12 @@ export const profileSummary = (profile: NonNullable<AppTypes.CoverageComparisonA
 
 // coverage_comparison starts one; coverage_comparison_results only reads one back
 export const startsComparison = (call: { name: string }) => call.name.endsWith("coverage_comparison")
+
+// Only finished reports can be opened
+export const previewDocuments = (groups: AppTypes.CoverageComparisonGroup[]): PreviewDocument[] =>
+  groups.flatMap((group) => group.comparisons).flatMap((comparison) => comparison.status === "done" && comparison.filename ? [{
+    id: comparison.id,
+    filename: comparison.filename,
+    title: clientName(comparison),
+    shareName: `${ clientName(comparison) } Coverage Comparison`,
+  }] : [])

@@ -1,18 +1,23 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadCoverageComparisonFile, useDownloadCoverageComparisonPdf, useDeleteCoverageComparison, usePreviewCoverageComparisonFile, useHandleChatPanel, useHandleComparisonList, useHandleComparisonSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, SET_ZONES, SET_LABELS, OTHER_SET, COMPARISON_ORDER_OPTIONS, clientName, filterComparisons, formatTimestamp, formatMoney, formatDifference, profileSummary } from "./utils"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
+import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
+import { useDownloadCoverageComparisonFile, useDownloadCoverageComparisonPdf, useDeleteCoverageComparison, useHandleChatPanel, useHandleComparisonList, useHandleComparisonSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading, useCoverageComparisonManifest } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, SET_ZONES, SET_LABELS, OTHER_SET, COMPARISON_ORDER_OPTIONS, clientName, filterComparisons, formatTimestamp, formatMoney, formatDifference, profileSummary, previewDocuments } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
+
+// Actions
+import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { FocusSignal } from "@utils/hooks"
 import type { CoverageComparisonChat, ComparisonFiles, StagedFile } from "./hooks"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import ChatHeader from "@components/team/utils/ChatHeader"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import CustomerSearch from "@components/team/utils/CustomerSearch"
@@ -274,14 +279,13 @@ type ComparisonListProps = {
   scope: AppTypes.CoverageComparisonScope
   onScopeChange: (scope: AppTypes.CoverageComparisonScope) => void
   scrollSignal: number
+  focus: FocusSignal
 }
 
-export const ComparisonList = ({ manifest, scope, onScopeChange, scrollSignal }: ComparisonListProps) => {
-  const { rowRefs, highlightedId } = useHandleComparisonList(manifest.groups, scrollSignal)
-  const [searchQuery, setSearchQuery] = useState("")
+export const ComparisonList = ({ manifest, scope, onScopeChange, scrollSignal, focus }: ComparisonListProps) => {
+  const { rowRefs, highlightedId } = useHandleComparisonList(manifest.groups, scrollSignal, focus)
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterComparisons, (group) => group.comparisons, focus)
   const [order, setOrder] = useState(COMPARISON_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterComparisons(manifest.groups, searchQuery)
 
   return (
     <>
@@ -305,7 +309,8 @@ export const ComparisonList = ({ manifest, scope, onScopeChange, scrollSignal }:
             order={order}
             viewerSub={manifest.viewer_sub}
             rowRefs={rowRefs.current}
-            highlightedId={highlightedId} />
+            highlightedId={highlightedId}
+            focus={focus} />
         ))}
       </div>
       <DownloadOdometer tool="coverage-comparison" />
@@ -396,10 +401,11 @@ type ComparisonSectionProps = {
   viewerSub: string
   rowRefs: Map<string, HTMLLIElement>
   highlightedId: string | null
+  focus: FocusSignal
 }
 
-const ComparisonSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId }: ComparisonSectionProps) => {
-  const { pageComparisons, currentPage, totalItems, setPage, sectionRef } = useHandleComparisonSection(group.comparisons, order)
+const ComparisonSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focus }: ComparisonSectionProps) => {
+  const { pageComparisons, currentPage, totalItems, setPage, sectionRef } = useHandleComparisonSection(group.comparisons, order, focus)
 
   const title = scope === "mine" ?
     "Created By Me" :
@@ -491,11 +497,11 @@ const ComparisonActions = ({ comparison }: { comparison: AppTypes.CoverageCompar
 const ReportButtons = ({ comparison, filename }: { comparison: AppTypes.CoverageComparisonEntry, filename: string }) => {
   const { mutate: downloadFile, isPending: isDownloading } = useDownloadCoverageComparisonFile()
   const { mutate: downloadPdf, isPending: isDownloadingPdf, error: pdfError } = useDownloadCoverageComparisonPdf()
-  const preview = usePreviewCoverageComparisonFile(filename)
+  const { openDocument } = useDocumentParam()
 
   return (
     <>
-      <PreviewButton onClick={preview.show} />
+      <PreviewButton onClick={() => openDocument(comparison.id)} />
       <DownloadButton
         label="Word"
         title="Download as Word (.docx)"
@@ -506,11 +512,6 @@ const ReportButtons = ({ comparison, filename }: { comparison: AppTypes.Coverage
         title={pdfError?.message ?? "Download as PDF"}
         isPending={isDownloadingPdf}
         onClick={() => downloadPdf(filename)} />
-      <DocxPreviewModal
-        title={clientName(comparison)}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </>
   )
 }
@@ -596,6 +597,24 @@ const SourceList = ({ sources }: { sources: AppTypes.CoverageComparisonEntry["so
         </li>
       ))}
     </ul>
+  )
+}
+
+// The page's preview modal. The list starts on the viewer's own documents, so a link to a
+// colleague's is looked up among everyone's
+export const DocumentPreview = ({ manifest }: { manifest: AppTypes.CoverageComparisonManifest }) => {
+  const documents = previewDocuments(manifest.groups)
+  const everyone = useCoverageComparisonManifest("all", useNeedsLookup(documents))
+
+  return (
+    <Preview
+      documents={documents}
+      everyone={{
+        documents: previewDocuments(everyone.data?.groups ?? []),
+        isSearching: everyone.isPending || everyone.isFetching,
+        isError: everyone.isError,
+      }}
+      getFile={AppActions.getCoverageComparisonFileBlob} />
   )
 }
 

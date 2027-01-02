@@ -1,5 +1,6 @@
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 import { UPLOAD_FILES } from "@components/team/utils/PdfDropZone/utils"
 import { DOCUMENT_TYPE_LABELS } from "@components/commercial/containers/CoverageComparisonContainer/utils"
@@ -196,3 +197,19 @@ export const movePolicy = (carriers: AppTypes.AorPacketCarrier[], from: number, 
     carrier)
   return to === NEW_CARRIER ? [...moved, emptyCarrier([policy])] : moved
 }
+
+export const documentTitle = (doc: AppTypes.AorPacketDocument) =>
+  doc.carrier && !doc.label.includes(doc.carrier) ? `${ doc.label } — ${ doc.carrier }` : doc.label
+
+// The filename without its build number (..._<packet>_<build>.docx), which changes with each rebuild
+export const packetDocumentId = (doc: AppTypes.AorPacketDocument) => doc.filename.replace(/_\d+(?=\.\w+$)/, "")
+
+// A letter is stored as Word; an ACORD 36 is a PDF to begin with
+export const previewDocuments = (groups: AppTypes.AorPacketGroup[]): PreviewDocument[] =>
+  groups.flatMap((group) => group.packets).flatMap((packet) => packet.documents.map((doc) => ({
+    id: packetDocumentId(doc),
+    filename: doc.filename,
+    title: documentTitle(doc),
+    shareName: `${ clientName(packet) } ${ documentTitle(doc) }`,
+    format: doc.formats.includes("docx") ? "docx" : "pdf",
+  })))

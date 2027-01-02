@@ -101,7 +101,7 @@ export const useDocumentParam = () => {
 
 // Closes a ?doc= that names no document on this page (deleted, or a stale link) and says so,
 // rather than leaving the page silently without a preview.
-export const useMissingDocumentNotice = (docId: string | null, found: boolean, closeDocument: () => void) => {
+export const useMissingDocumentNotice = (docId: string | null, found: boolean, closeDocument: () => void, notice = "That document is no longer available.") => {
   const [message, setMessage] = useState<string | null>(null)
   // Latest closeDocument without making it a dependency: it changes every render, and re-running
   // before the URL updates could close twice (stepping back two history entries).
@@ -112,9 +112,9 @@ export const useMissingDocumentNotice = (docId: string | null, found: boolean, c
     if(!docId) return
     if(found) return setMessage(null)
 
-    setMessage("That document is no longer available.")
+    setMessage(notice)
     closeRef.current()
-  }, [docId, found])
+  }, [docId, found, notice])
 
   return message
 }
@@ -125,3 +125,67 @@ export const documentId = (entry: { id?: string, filename: string }) => entry.id
 
 export const DOC_PARAM = "doc"
 const DOC_OPENED_STATE = "docOpenedFromList"
+
+// A row for a tool's list to scroll to and highlight; n goes up each time so the same row can be asked for twice
+export type FocusSignal = { id: string, n: number } | null
+
+// Navigation state that opens a tool's page at one of its rows
+export const rowFocusState = (id: string) => ({ [ROW_FOCUS_STATE]: id })
+
+// The row to focus: whichever came last of the page's own (a chat or draft) and the one navigated to
+export const useRowFocus = (pageFocus: FocusSignal) => {
+  const { state, key } = useLocation()
+  const linkedId: string | undefined = state?.[ROW_FOCUS_STATE]
+  const [focus, setFocus] = useState<FocusSignal>(pageFocus)
+  const [lastPageFocus, setLastPageFocus] = useState(pageFocus)
+  const [lastKey, setLastKey] = useState<string | null>(null)
+
+  const focusOn = (id: string) => setFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }))
+
+  if(linkedId && key !== lastKey) {
+    setLastKey(key)
+    focusOn(linkedId)
+  }
+  if(pageFocus !== lastPageFocus) {
+    setLastPageFocus(pageFocus)
+    if(pageFocus) focusOn(pageFocus.id)
+  }
+
+  return focus
+}
+
+// A tool list's search box and the groups it leaves. Cleared when it would hide a row that's just been asked for
+export const useListSearch = <G,>(groups: G[], filter: (groups: G[], query: string) => G[], rows: (group: G) => { id: string }[], focus: FocusSignal) => {
+  const [searchQuery, setSearchQuery] = useState("")
+  const [lastHandled, setLastHandled] = useState(0)
+  const visibleGroups = filter(groups, searchQuery)
+  const holdsFocus = (list: G[]) => list.some((group) => rows(group).some((row) => row.id === focus?.id))
+
+  // Handled once per request, and only when the row is in the list, which can be after the next refetch
+  if(focus && focus.n !== lastHandled && holdsFocus(groups)) {
+    setLastHandled(focus.n)
+    if(!holdsFocus(visibleGroups)) setSearchQuery("")
+  }
+
+  return { searchQuery, setSearchQuery, visibleGroups }
+}
+
+// Options for a query that may be held back. A function is asked again as each request goes out: on its own,
+// `enabled` is only read when a poll is set up, so one due after a tab was hidden or asleep would still be sent
+export const heldQuery = <T,>(enabled: boolean | (() => boolean), request: () => Promise<T>) => {
+  const allowed = () => typeof enabled !== "function" || enabled()
+
+  return {
+    enabled,
+    queryFn: async () => {
+      if(!allowed()) throw new Error("Held back: not allowed right now")
+      return request()
+    },
+    retry: (failures: number) => failures < RETRIES && allowed(),
+  }
+}
+
+// TanStack Query's own default
+const RETRIES = 3
+
+const ROW_FOCUS_STATE = "focusRow"

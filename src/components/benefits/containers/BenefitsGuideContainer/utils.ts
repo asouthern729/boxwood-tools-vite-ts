@@ -1,5 +1,6 @@
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 import type { DropFileKind } from "@components/team/utils/PdfDropZone/utils"
 import { UPLOAD_FILES } from "@components/team/utils/PdfDropZone/utils"
@@ -463,3 +464,22 @@ export const ROLE_LABELS: Record<AppTypes.BenefitsGuideRole, string> = {
 // e.g. "SBC · Blue Cross · 1/1/27–1/1/28"
 export const profileSummary = (profile: NonNullable<AppTypes.BenefitsGuideAttachment["profile"]>) =>
   [profile.document_type && DOCUMENT_TYPE_LABELS[profile.document_type], profile.carrier, profile.policy_number, profile.policy_period].filter(Boolean).join(" · ")
+
+export const overviewDocumentId = (guide: AppTypes.BenefitsGuideEntry) => `${ guide.id }-overview`
+
+// Keyed by the guide rather than its filenames, so links survive a rebuild
+export const previewDocuments = (groups: AppTypes.BenefitsGuideGroup[]): PreviewDocument[] =>
+  groups.flatMap((group) => group.guides).flatMap((guide) => guide.files ? [
+    {
+      id: guide.id,
+      filename: guide.files.guide,
+      title: clientName(guide),
+      shareName: `${ clientName(guide) } Employee Benefits Guide`,
+    },
+    {
+      id: overviewDocumentId(guide),
+      filename: guide.files.overview,
+      title: `${ clientName(guide) } — Overview`,
+      shareName: `${ clientName(guide) } Benefits Overview`,
+    },
+  ] : [])

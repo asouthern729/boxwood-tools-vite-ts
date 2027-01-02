@@ -1,18 +1,23 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadPremiumAuditFile, useDownloadPremiumAuditPdf, useDeletePremiumAudit, usePreviewPremiumAuditFile, useHandleChatPanel, useHandleAuditList, useHandleAuditSection, useHandleConfirmButton, useHasUnsavedEdits, useAnnounceReadErrors, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, AUDIT_ORDER_OPTIONS, clientName, filterAudits, changeLabel, formatTimestamp, profileSummary } from "./utils"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
+import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
+import { useDownloadPremiumAuditFile, useDownloadPremiumAuditPdf, useDeletePremiumAudit, useHandleChatPanel, useHandleAuditList, useHandleAuditSection, useHandleConfirmButton, useHasUnsavedEdits, useAnnounceReadErrors, announceReading, usePremiumAuditManifest } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, AUDIT_ORDER_OPTIONS, clientName, filterAudits, changeLabel, formatTimestamp, profileSummary, previewDocuments } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
 
+// Actions
+import * as AppActions from "@context/App/AppActions"
+
 // Types
+import type { FocusSignal } from "@utils/hooks"
 import type * as AppTypes from "@context/App/types"
-import type { PremiumAuditChat, AuditFiles, StagedFile, FocusSignal } from "./hooks"
+import type { PremiumAuditChat, AuditFiles, StagedFile } from "./hooks"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import ChatHeader from "@components/team/utils/ChatHeader"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import CustomerSearch from "@components/team/utils/CustomerSearch"
@@ -222,10 +227,8 @@ type AuditListProps = {
 
 export const AuditList = ({ manifest, scope, onScopeChange, focus }: AuditListProps) => {
   const { rowRefs, highlightedId } = useHandleAuditList(focus)
-  const [searchQuery, setSearchQuery] = useState("")
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterAudits, (group) => group.audits, focus)
   const [order, setOrder] = useState(AUDIT_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterAudits(manifest.groups, searchQuery)
 
   return (
     <>
@@ -520,7 +523,9 @@ const AuditDownloads = ({ audit }: { audit: AppTypes.PremiumAuditEntry }) => {
   return (
     <div className="flex flex-col gap-2 rounded-box bg-base-200/60 p-2">
       <OutdatedMsg visible={audit.needs_rebuild || unsaved} />
-      <DownloadRow doc={audit.document} />
+      <DownloadRow
+        auditId={audit.id}
+        doc={audit.document} />
       <LineChanges lines={audit.document.lines} />
       <p className="text-xs text-base-content/60">Nothing is sent for anyone. Download the document, check it, and send it to the client yourself.</p>
     </div>
@@ -550,10 +555,10 @@ const LineChanges = ({ lines }: { lines: AppTypes.PremiumAuditDocument["lines"] 
   )
 }
 
-const DownloadRow = ({ doc }: { doc: AppTypes.PremiumAuditDocument }) => {
+const DownloadRow = ({ auditId, doc }: { auditId: string, doc: AppTypes.PremiumAuditDocument }) => {
   const { mutate: downloadFile, isPending: isDownloading, error: fileError } = useDownloadPremiumAuditFile()
   const { mutate: downloadPdf, isPending: isDownloadingPdf, error: pdfError } = useDownloadPremiumAuditPdf()
-  const preview = usePreviewPremiumAuditFile(doc.filename)
+  const { openDocument } = useDocumentParam()
   const error = fileError ?? pdfError
 
   return (
@@ -564,7 +569,7 @@ const DownloadRow = ({ doc }: { doc: AppTypes.PremiumAuditDocument }) => {
         {error && <span className="block text-xs font-normal text-error">{error.message}</span>}
       </span>
       <div className="flex flex-wrap justify-center gap-2">
-        <PreviewButton onClick={preview.show} />
+        <PreviewButton onClick={() => openDocument(auditId)} />
         <DownloadButton
           label="Word"
           title="Download as Word (.docx)"
@@ -576,12 +581,25 @@ const DownloadRow = ({ doc }: { doc: AppTypes.PremiumAuditDocument }) => {
           isPending={isDownloadingPdf}
           onClick={() => downloadPdf(doc.filename)} />
       </div>
-      <DocxPreviewModal
-        title="Premium audit review"
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </div>
+  )
+}
+
+// The page's preview modal. The list starts on the viewer's own documents, so a link to a
+// colleague's is looked up among everyone's
+export const DocumentPreview = ({ manifest }: { manifest: AppTypes.PremiumAuditManifest }) => {
+  const documents = previewDocuments(manifest.groups)
+  const everyone = usePremiumAuditManifest("all", useNeedsLookup(documents))
+
+  return (
+    <Preview
+      documents={documents}
+      everyone={{
+        documents: previewDocuments(everyone.data?.groups ?? []),
+        isSearching: everyone.isPending || everyone.isFetching,
+        isError: everyone.isError,
+      }}
+      getFile={AppActions.getPremiumAuditFileBlob} />
   )
 }
 

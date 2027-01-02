@@ -1,17 +1,20 @@
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadPreRenewalRiskProfileFile, useDeletePreRenewalRiskProfileFile, usePreviewPreRenewalRiskProfileFile, useHandleChatPanel, useHandleCsrGroupList, useHandleCsrSection, useHandleConfirmButton } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, formatTimestamp } from "./utils"
+import { useHandleChatScrolling, useDocumentParam, documentId } from "@utils/hooks"
+import { useDownloadPreRenewalRiskProfileFile, useDeletePreRenewalRiskProfileFile, useHandleChatPanel, useHandleCsrGroupList, useHandleCsrSection, useHandleConfirmButton } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, formatTimestamp, previewDocuments } from "./utils"
+
+// Actions
+import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import { useCommercialCtx } from "@components/commercial/context/hooks"
 import { SUMMARY_ORDER_OPTIONS, filterPastRenewals, filterRenewalMonth, formatRenewalMonth, csrOptions, filterCsr, isToday, collectCreatedToday, collectSearchMatches } from "@components/commercial/context/utils"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import TodayFilter from "@components/team/utils/TodayFilter"
@@ -324,7 +327,7 @@ type SummaryRowProps = {
 const SummaryRow = ({ summary, rowRefs, highlighted, onDeleted }: SummaryRowProps) => {
   const { mutate: downloadFile, isPending: isDownloading } = useDownloadPreRenewalRiskProfileFile()
   const { mutate: deleteFile, isPending: isDeleting, error: deleteError } = useDeletePreRenewalRiskProfileFile()
-  const preview = usePreviewPreRenewalRiskProfileFile(summary.filename)
+  const { openDocument } = useDocumentParam()
 
   return (
     <li
@@ -341,7 +344,7 @@ const SummaryRow = ({ summary, rowRefs, highlighted, onDeleted }: SummaryRowProp
           <DeleteButton
             isPending={isDeleting}
             onConfirm={() => deleteFile(summary.filename, { onSuccess: () => onDeleted(summary.client_name) })} />
-          <PreviewButton onClick={preview.show} />
+          <PreviewButton onClick={() => openDocument(documentId(summary))} />
           <DownloadButton
             isPending={isDownloading}
             onClick={() => downloadFile(summary.filename)} />
@@ -350,11 +353,6 @@ const SummaryRow = ({ summary, rowRefs, highlighted, onDeleted }: SummaryRowProp
           <CreatedAt generatedAt={summary.generated_at} />
         </div>
       </div>
-      <DocxPreviewModal
-        title={summary.client_name}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </li>
   )
 }
@@ -379,6 +377,12 @@ const SummaryRowDetails = ({ summary, error }: { summary: AppTypes.PreRenewalRis
     <CoverageGapsBadge gaps={summary.coverage_gaps} />
     {error && <span className="text-sm text-error">{error.message}</span>}
   </div>
+)
+
+export const DocumentPreview = ({ groups }: { groups: AppTypes.PreRenewalRiskProfileCsrGroup[] }) => (
+  <Preview
+    documents={previewDocuments(groups)}
+    getFile={AppActions.getPreRenewalRiskProfileFileBlob} />
 )
 
 const PreviewButton = ({ onClick }: { onClick: () => void }) => (
