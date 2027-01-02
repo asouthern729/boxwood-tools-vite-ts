@@ -154,4 +154,38 @@ export const useRowFocus = (pageFocus: FocusSignal) => {
   return focus
 }
 
+// A tool list's search box and the groups it leaves. Cleared when it would hide a row that's just been asked for
+export const useListSearch = <G,>(groups: G[], filter: (groups: G[], query: string) => G[], rows: (group: G) => { id: string }[], focus: FocusSignal) => {
+  const [searchQuery, setSearchQuery] = useState("")
+  const [lastHandled, setLastHandled] = useState(0)
+  const visibleGroups = filter(groups, searchQuery)
+  const holdsFocus = (list: G[]) => list.some((group) => rows(group).some((row) => row.id === focus?.id))
+
+  // Handled once per request, and only when the row is in the list, which can be after the next refetch
+  if(focus && focus.n !== lastHandled && holdsFocus(groups)) {
+    setLastHandled(focus.n)
+    if(!holdsFocus(visibleGroups)) setSearchQuery("")
+  }
+
+  return { searchQuery, setSearchQuery, visibleGroups }
+}
+
+// Options for a query that may be held back. A function is asked again as each request goes out: on its own,
+// `enabled` is only read when a poll is set up, so one due after a tab was hidden or asleep would still be sent
+export const heldQuery = <T,>(enabled: boolean | (() => boolean), request: () => Promise<T>) => {
+  const allowed = () => typeof enabled !== "function" || enabled()
+
+  return {
+    enabled,
+    queryFn: async () => {
+      if(!allowed()) throw new Error("Held back: not allowed right now")
+      return request()
+    },
+    retry: (failures: number) => failures < RETRIES && allowed(),
+  }
+}
+
+// TanStack Query's own default
+const RETRIES = 3
+
 const ROW_FOCUS_STATE = "focusRow"

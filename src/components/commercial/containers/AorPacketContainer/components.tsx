@@ -1,6 +1,6 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
 import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
 import { useDownloadAorPacketFile, useDownloadAorPacketPdf, useDeleteAorPacket, useHandleChatPanel, useHandlePacketList, useHandlePacketSection, useHandleConfirmButton, useHasUnsavedEdits, useAnnounceReadErrors, announceReading, useAorPacketManifest } from "./hooks"
 import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, PACKET_ORDER_OPTIONS, clientName, filterPackets, formatTimestamp, profileSummary, previewDocuments, packetDocumentId, documentTitle } from "./utils"
@@ -227,10 +227,8 @@ type PacketListProps = {
 
 export const PacketList = ({ manifest, scope, onScopeChange, focus }: PacketListProps) => {
   const { rowRefs, highlightedId } = useHandlePacketList(focus)
-  const [searchQuery, setSearchQuery] = useState("")
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterPackets, (group) => group.packets, focus)
   const [order, setOrder] = useState(PACKET_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterPackets(manifest.groups, searchQuery)
 
   return (
     <>

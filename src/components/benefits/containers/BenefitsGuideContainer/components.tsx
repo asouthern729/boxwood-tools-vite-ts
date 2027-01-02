@@ -1,6 +1,6 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
 import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
 import { useDownloadBenefitsGuideFile, useDownloadBenefitsGuidePdf, useDeleteBenefitsGuide, useHandleChatPanel, useHandleGuideList, useHandleGuideSection, useHandleConfirmButton, useAnnounceReadErrors, useAnnounceReadDone, useGuideAnswers, announceReading, useBenefitsGuideManifest } from "./hooks"
 import { AVAILABLE_MCP_TOOLS, EMPTY_ROW, LEAVE_IT_OUT, isHeld, ZONES, INTAKE_FIELDS, CONTACT_FIELDS, CONTACT_PARTS, contactPartError, formatPhone, PLAN_YEAR_OTHER, planYearOptions, intakeCounts, calendarPlanYear, outsidePlanYear, openEnrollmentInvalid, dayAfter, GUIDE_ORDER_OPTIONS, ROLE_LABELS, clientName, filterGuides, formatTimestamp, countsSummary, groupByTopic, profileSummary, previewDocuments, overviewDocumentId } from "./utils"
@@ -743,10 +743,8 @@ type GuideListProps = {
 
 export const GuideList = ({ manifest, scope, onScopeChange, focus }: GuideListProps) => {
   const { rowRefs, highlightedId } = useHandleGuideList(focus)
-  const [searchQuery, setSearchQuery] = useState("")
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterGuides, (group) => group.guides, focus)
   const [order, setOrder] = useState(GUIDE_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterGuides(manifest.groups, searchQuery)
 
   return (
     <>
@@ -771,7 +769,7 @@ export const GuideList = ({ manifest, scope, onScopeChange, focus }: GuideListPr
             viewerSub={manifest.viewer_sub}
             rowRefs={rowRefs.current}
             highlightedId={highlightedId}
-            focusId={focus?.id ?? null} />
+            focus={focus} />
         ))}
       </div>
       <DownloadOdometer tool="benefits-guide" />
@@ -862,11 +860,11 @@ type GuideSectionProps = {
   viewerSub: string
   rowRefs: Map<string, HTMLLIElement>
   highlightedId: string | null
-  focusId: string | null
+  focus: FocusSignal
 }
 
-const GuideSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focusId }: GuideSectionProps) => {
-  const { pageGuides, currentPage, totalItems, setPage, sectionRef } = useHandleGuideSection(group.guides, order, focusId)
+const GuideSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focus }: GuideSectionProps) => {
+  const { pageGuides, currentPage, totalItems, setPage, sectionRef } = useHandleGuideSection(group.guides, order, focus)
 
   const title = scope === "mine" ?
     "Created By Me" :
@@ -891,7 +889,7 @@ const GuideSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, 
               isOwner={guide.created_by.sub === viewerSub}
               rowRefs={rowRefs}
               highlighted={guide.id === highlightedId}
-              focused={guide.id === focusId} />
+              focused={guide.id === focus?.id} />
           ))}
         </ul>
         <Pagination

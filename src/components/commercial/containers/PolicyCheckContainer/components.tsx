@@ -1,6 +1,6 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
 import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
 import { useDownloadPolicyCheckFile, useDownloadPolicyCheckPdf, useDeletePolicyCheck, useHandleChatPanel, useHandleCheckList, useHandleCheckSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading, usePolicyCheckManifest } from "./hooks"
 import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, ROLE_ZONES, ROLE_LABELS, DOCUMENT_TYPE_LABELS, MODE_LABELS, BANNER_CLASSES, CHECK_ORDER_OPTIONS, clientName, filterChecks, formatTimestamp, formatMoney, formatPremiumChange, profileSummary, previewDocuments } from "./utils"
@@ -11,6 +11,7 @@ import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { FocusSignal } from "@utils/hooks"
 import type { PolicyCheckChat, PolicyCheckFiles, StagedFile } from "./hooks"
 
 // Components
@@ -274,14 +275,13 @@ type CheckListProps = {
   scope: AppTypes.PolicyCheckScope
   onScopeChange: (scope: AppTypes.PolicyCheckScope) => void
   scrollSignal: number
+  focus: FocusSignal
 }
 
-export const CheckList = ({ manifest, scope, onScopeChange, scrollSignal }: CheckListProps) => {
-  const { rowRefs, highlightedId } = useHandleCheckList(manifest.groups, scrollSignal)
-  const [searchQuery, setSearchQuery] = useState("")
+export const CheckList = ({ manifest, scope, onScopeChange, scrollSignal, focus }: CheckListProps) => {
+  const { rowRefs, highlightedId } = useHandleCheckList(manifest.groups, scrollSignal, focus)
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterChecks, (group) => group.checks, focus)
   const [order, setOrder] = useState(CHECK_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterChecks(manifest.groups, searchQuery)
 
   return (
     <>
@@ -305,7 +305,8 @@ export const CheckList = ({ manifest, scope, onScopeChange, scrollSignal }: Chec
             order={order}
             viewerSub={manifest.viewer_sub}
             rowRefs={rowRefs.current}
-            highlightedId={highlightedId} />
+            highlightedId={highlightedId}
+            focus={focus} />
         ))}
       </div>
       <DownloadOdometer tool="policy-check" />
@@ -396,10 +397,11 @@ type CheckSectionProps = {
   viewerSub: string
   rowRefs: Map<string, HTMLLIElement>
   highlightedId: string | null
+  focus: FocusSignal
 }
 
-const CheckSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId }: CheckSectionProps) => {
-  const { pageChecks, currentPage, totalItems, setPage, sectionRef } = useHandleCheckSection(group.checks, order)
+const CheckSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focus }: CheckSectionProps) => {
+  const { pageChecks, currentPage, totalItems, setPage, sectionRef } = useHandleCheckSection(group.checks, order, focus)
 
   const title = scope === "mine" ?
     "Created By Me" :

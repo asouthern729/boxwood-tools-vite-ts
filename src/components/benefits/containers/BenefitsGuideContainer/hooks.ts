@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useChatSession } from "@utils/hooks"
+import { useChatSession, heldQuery } from "@utils/hooks"
 import * as AppActions from "@context/App/AppActions"
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
 import { sortGuides, hasRunningGuide, clientName, intakePayload, suggestedIntake, fieldValueKeys, matchStaff, asStaffMember, EMPTY_ROW, openEnrollmentInvalid, contactsInvalid, effectiveDateForPlanYear, EMPTY_INTAKE, ZONES } from "./utils"
@@ -20,8 +20,7 @@ const RUNNING_POLL_MS = 5000
 
 export const useBenefitsGuideManifest = (scope: AppTypes.BenefitsGuideScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
-  queryFn: () => AppActions.getBenefitsGuideManifest(scope),
-  enabled,
+  ...heldQuery(enabled, () => AppActions.getBenefitsGuideManifest(scope)),
   placeholderData: keepPreviousData,
   // Drafts and builds run a few minutes in the background; keep polling until none are left running
   refetchInterval: (query) => (hasRunningGuide(query.state.data) ? RUNNING_POLL_MS : false),
@@ -383,16 +382,16 @@ export const useHandleGuideList = (focus: FocusSignal) => {
   return { rowRefs, highlightedId }
 }
 
-export const useHandleGuideSection = (guides: AppTypes.BenefitsGuideEntry[], order: string, focusId: string | null) => {
+export const useHandleGuideSection = (guides: AppTypes.BenefitsGuideEntry[], order: string, focus: FocusSignal) => {
   const sorted = sortGuides(guides, order)
   const [page, setPage] = useState(0)
   const pageCount = Math.max(Math.ceil(sorted.length / PAGE_SIZE), 1)
   const sectionRef = useRef<HTMLDivElement>(null)
 
   // Jump to the page holding a guide the chat or a draft just touched (once it's in the list)
-  const focusIndex = focusId ? sorted.findIndex((g) => g.id === focusId) : -1
+  const focusIndex = focus ? sorted.findIndex((g) => g.id === focus.id) : -1
   const focusPage = focusIndex >= 0 ? Math.floor(focusIndex / PAGE_SIZE) : -1
-  const jump = focusPage >= 0 ? `${ focusId }:${ focusPage }` : null
+  const jump = focus && focusPage >= 0 ? `${ focus.n }:${ focusPage }` : null
   const [lastJump, setLastJump] = useState<string | null>(null)
   // Set while rendering, not in an effect, so the row is there when the list goes to scroll to it
   if(jump !== lastJump) {

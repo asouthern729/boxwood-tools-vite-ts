@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRowFocus } from '@utils/hooks'
 import { useCoverageGapChat, useGapFiles, useCoverageGapManifest } from './hooks'
 
 // Types
@@ -15,6 +16,7 @@ function CoverageGapContainer() {
   const { data: manifest, isLoading, isError } = useCoverageGapManifest(scope)
   const staged = useGapFiles()
   const chat = useCoverageGapChat(staged)
+  const focus = useRowFocus(null)
 
   return (
     <FadeIn>
@@ -30,7 +32,8 @@ function CoverageGapContainer() {
             manifest={manifest}
             scope={scope}
             onScopeChange={setScope}
-            scrollSignal={chat.scrollSignal} />
+            scrollSignal={chat.scrollSignal}
+            focus={focus} />
         )}
         {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>

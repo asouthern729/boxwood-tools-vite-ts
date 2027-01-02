@@ -1,6 +1,6 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
 import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
 import { useDownloadCoverageGapFile, useDownloadCoverageGapPdf, useDeleteCoverageGapAnalysis, useHandleChatPanel, useHandleAnalysisList, useHandleAnalysisSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading, useCoverageGapManifest } from "./hooks"
 import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, MAX_NOTES_LENGTH, ANALYSIS_ORDER_OPTIONS, clientName, filterAnalyses, formatTimestamp, countsSummary, profileSummary, previewDocuments } from "./utils"
@@ -11,6 +11,7 @@ import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { FocusSignal } from "@utils/hooks"
 import type { CoverageGapChat, GapFiles, StagedFile } from "./hooks"
 
 // Components
@@ -255,14 +256,13 @@ type AnalysisListProps = {
   scope: AppTypes.CoverageGapScope
   onScopeChange: (scope: AppTypes.CoverageGapScope) => void
   scrollSignal: number
+  focus: FocusSignal
 }
 
-export const AnalysisList = ({ manifest, scope, onScopeChange, scrollSignal }: AnalysisListProps) => {
-  const { rowRefs, highlightedId } = useHandleAnalysisList(manifest.groups, scrollSignal)
-  const [searchQuery, setSearchQuery] = useState("")
+export const AnalysisList = ({ manifest, scope, onScopeChange, scrollSignal, focus }: AnalysisListProps) => {
+  const { rowRefs, highlightedId } = useHandleAnalysisList(manifest.groups, scrollSignal, focus)
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterAnalyses, (group) => group.analyses, focus)
   const [order, setOrder] = useState(ANALYSIS_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterAnalyses(manifest.groups, searchQuery)
 
   return (
     <>
@@ -286,7 +286,8 @@ export const AnalysisList = ({ manifest, scope, onScopeChange, scrollSignal }: A
             order={order}
             viewerSub={manifest.viewer_sub}
             rowRefs={rowRefs.current}
-            highlightedId={highlightedId} />
+            highlightedId={highlightedId}
+            focus={focus} />
         ))}
       </div>
       <DownloadOdometer tool="coverage-gap" />
@@ -377,10 +378,11 @@ type AnalysisSectionProps = {
   viewerSub: string
   rowRefs: Map<string, HTMLLIElement>
   highlightedId: string | null
+  focus: FocusSignal
 }
 
-const AnalysisSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId }: AnalysisSectionProps) => {
-  const { pageAnalyses, currentPage, totalItems, setPage, sectionRef } = useHandleAnalysisSection(group.analyses, order)
+const AnalysisSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focus }: AnalysisSectionProps) => {
+  const { pageAnalyses, currentPage, totalItems, setPage, sectionRef } = useHandleAnalysisSection(group.analyses, order, focus)
 
   const title = scope === "mine" ?
     "Created By Me" :

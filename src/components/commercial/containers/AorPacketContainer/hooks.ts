@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useChatSession } from "@utils/hooks"
+import { useChatSession, heldQuery } from "@utils/hooks"
 import * as AppActions from "@context/App/AppActions"
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
 import { sortPackets, hasRunningPacket, cleanDetails, sameDetails, buildIssues, detailChanges } from "./utils"
@@ -19,8 +19,7 @@ const RUNNING_POLL_MS = 5000
 
 export const useAorPacketManifest = (scope: AppTypes.AorPacketScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
-  queryFn: () => AppActions.getAorPacketManifest(scope),
-  enabled,
+  ...heldQuery(enabled, () => AppActions.getAorPacketManifest(scope)),
   placeholderData: keepPreviousData,
   // Drafts are read in the background; keep polling until none are left running
   refetchInterval: (query) => (hasRunningPacket(query.state.data) ? RUNNING_POLL_MS : false),

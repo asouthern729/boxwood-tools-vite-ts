@@ -1,6 +1,6 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
 import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
 import { useDownloadCoverageComparisonFile, useDownloadCoverageComparisonPdf, useDeleteCoverageComparison, useHandleChatPanel, useHandleComparisonList, useHandleComparisonSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading, useCoverageComparisonManifest } from "./hooks"
 import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, SET_ZONES, SET_LABELS, OTHER_SET, COMPARISON_ORDER_OPTIONS, clientName, filterComparisons, formatTimestamp, formatMoney, formatDifference, profileSummary, previewDocuments } from "./utils"
@@ -11,6 +11,7 @@ import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { FocusSignal } from "@utils/hooks"
 import type { CoverageComparisonChat, ComparisonFiles, StagedFile } from "./hooks"
 
 // Components
@@ -278,14 +279,13 @@ type ComparisonListProps = {
   scope: AppTypes.CoverageComparisonScope
   onScopeChange: (scope: AppTypes.CoverageComparisonScope) => void
   scrollSignal: number
+  focus: FocusSignal
 }
 
-export const ComparisonList = ({ manifest, scope, onScopeChange, scrollSignal }: ComparisonListProps) => {
-  const { rowRefs, highlightedId } = useHandleComparisonList(manifest.groups, scrollSignal)
-  const [searchQuery, setSearchQuery] = useState("")
+export const ComparisonList = ({ manifest, scope, onScopeChange, scrollSignal, focus }: ComparisonListProps) => {
+  const { rowRefs, highlightedId } = useHandleComparisonList(manifest.groups, scrollSignal, focus)
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterComparisons, (group) => group.comparisons, focus)
   const [order, setOrder] = useState(COMPARISON_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterComparisons(manifest.groups, searchQuery)
 
   return (
     <>
@@ -309,7 +309,8 @@ export const ComparisonList = ({ manifest, scope, onScopeChange, scrollSignal }:
             order={order}
             viewerSub={manifest.viewer_sub}
             rowRefs={rowRefs.current}
-            highlightedId={highlightedId} />
+            highlightedId={highlightedId}
+            focus={focus} />
         ))}
       </div>
       <DownloadOdometer tool="coverage-comparison" />
@@ -400,10 +401,11 @@ type ComparisonSectionProps = {
   viewerSub: string
   rowRefs: Map<string, HTMLLIElement>
   highlightedId: string | null
+  focus: FocusSignal
 }
 
-const ComparisonSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId }: ComparisonSectionProps) => {
-  const { pageComparisons, currentPage, totalItems, setPage, sectionRef } = useHandleComparisonSection(group.comparisons, order)
+const ComparisonSection = ({ group, scope, order, viewerSub, rowRefs, highlightedId, focus }: ComparisonSectionProps) => {
+  const { pageComparisons, currentPage, totalItems, setPage, sectionRef } = useHandleComparisonSection(group.comparisons, order, focus)
 
   const title = scope === "mine" ?
     "Created By Me" :

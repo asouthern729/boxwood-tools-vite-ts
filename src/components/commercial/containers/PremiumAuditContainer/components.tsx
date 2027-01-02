@@ -1,6 +1,6 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useHandleChatScrolling, useDocumentParam, useListSearch } from "@utils/hooks"
 import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
 import { useDownloadPremiumAuditFile, useDownloadPremiumAuditPdf, useDeletePremiumAudit, useHandleChatPanel, useHandleAuditList, useHandleAuditSection, useHandleConfirmButton, useHasUnsavedEdits, useAnnounceReadErrors, announceReading, usePremiumAuditManifest } from "./hooks"
 import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, AUDIT_ORDER_OPTIONS, clientName, filterAudits, changeLabel, formatTimestamp, profileSummary, previewDocuments } from "./utils"
@@ -227,10 +227,8 @@ type AuditListProps = {
 
 export const AuditList = ({ manifest, scope, onScopeChange, focus }: AuditListProps) => {
   const { rowRefs, highlightedId } = useHandleAuditList(focus)
-  const [searchQuery, setSearchQuery] = useState("")
+  const { searchQuery, setSearchQuery, visibleGroups } = useListSearch(manifest.groups, filterAudits, (group) => group.audits, focus)
   const [order, setOrder] = useState(AUDIT_ORDER_OPTIONS[0].value)
-
-  const visibleGroups = filterAudits(manifest.groups, searchQuery)
 
   return (
     <>

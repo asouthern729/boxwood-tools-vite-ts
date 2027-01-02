@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRowFocus } from '@utils/hooks'
 import { usePolicyCheckChat, usePolicyCheckFiles, usePolicyCheckManifest } from './hooks'
 
 // Types
@@ -15,6 +16,7 @@ function PolicyCheckContainer() {
   const { data: manifest, isLoading, isError } = usePolicyCheckManifest(scope)
   const staged = usePolicyCheckFiles()
   const chat = usePolicyCheckChat(staged)
+  const focus = useRowFocus(null)
 
   return (
     <FadeIn>
@@ -30,7 +32,8 @@ function PolicyCheckContainer() {
             manifest={manifest}
             scope={scope}
             onScopeChange={setScope}
-            scrollSignal={chat.scrollSignal} />
+            scrollSignal={chat.scrollSignal}
+            focus={focus} />
         )}
         {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>
