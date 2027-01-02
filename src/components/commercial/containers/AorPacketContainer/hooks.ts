@@ -7,6 +7,7 @@ import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
 import { sortPackets, hasRunningPacket, cleanDetails, sameDetails, buildIssues, detailChanges } from "./utils"
 
 // Types
+import type { FocusSignal } from "@utils/hooks"
 import type { QueryClient } from "@tanstack/react-query"
 import type * as AppTypes from "@context/App/types"
 import type { ChatAttachment } from "@components/team/utils/ChatInput/types"
@@ -16,7 +17,7 @@ const CHAT_SESSION_KEY = "boxwood_aor_packet_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const useAorPacketManifest = (scope: AppTypes.AorPacketScope, enabled = true) => useQuery({
+export const useAorPacketManifest = (scope: AppTypes.AorPacketScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getAorPacketManifest(scope),
   enabled,
@@ -138,7 +139,6 @@ export const useAnnounceReadErrors = (files: StagedFile[], onAnnounce: (text: st
 }
 
 // Which packet to bring into view (and open), bumped each time so the same id can be targeted twice
-export type FocusSignal = { id: string, n: number } | null
 
 // Packets whose details are expanded on screen right now, so the chat knows which client is being looked at.
 // Only the owner gets a details form, so these are always the viewer's own

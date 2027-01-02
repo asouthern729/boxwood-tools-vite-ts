@@ -76,6 +76,13 @@ export const authorizedFetch = async (url: string, init?: RequestInit): Promise<
 export const hasStoredToken = (): boolean => sessionStorage.getItem(TOKEN_KEY) !== null
 
 /**
+ * Whether a token is stored with enough time left for a background request
+ *
+ * Without one, authorizedFetch leaves the page to sign in, which a background check should never cause.
+ */
+export const hasFreshToken = (): boolean => getStoredToken(FRESH_TOKEN_MARGIN_MS) !== null
+
+/**
  * Sign out of the tools and end the Auth0 session
  *
  * GET /logout?return_to=…
@@ -130,6 +137,9 @@ const APP_BASE = CONFIG_APP_BASE.replace(/\/$/, "")
 const REDIRECT_URI = `${ ORIGIN }${ APP_BASE }/login`
 const POST_LOGOUT_URI = `${ ORIGIN }${ APP_BASE }/`
 
+// Longer than the gap between polls, so a token can't run out before the next one
+const FRESH_TOKEN_MARGIN_MS = 15_000
+
 const TOKEN_KEY = "boxwood_tools_token"
 const CLIENT_KEY = "boxwood_tools_client_id"
 const VERIFIER_KEY = "boxwood_tools_code_verifier"
@@ -154,13 +164,13 @@ const sha256Base64Url = async (value: string) => {
   return base64Url(new Uint8Array(digest))
 }
 
-const getStoredToken = (): string | null => {
+const getStoredToken = (marginMs = 0): string | null => {
   try {
     const raw = sessionStorage.getItem(TOKEN_KEY)
     if(!raw) return null
 
     const parsed: AuthTypes.StoredToken = JSON.parse(raw)
-    return Date.now() < parsed.expiresAt ? parsed.accessToken : null
+    return Date.now() + marginMs < parsed.expiresAt ? parsed.accessToken : null
   } catch {
     return null
   }

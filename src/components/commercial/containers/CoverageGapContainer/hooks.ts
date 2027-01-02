@@ -16,7 +16,7 @@ const CHAT_SESSION_KEY = "boxwood_coverage_gap_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const useCoverageGapManifest = (scope: AppTypes.CoverageGapScope, enabled = true) => useQuery({
+export const useCoverageGapManifest = (scope: AppTypes.CoverageGapScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getCoverageGapManifest(scope),
   enabled,

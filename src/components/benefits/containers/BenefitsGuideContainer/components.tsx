@@ -10,8 +10,9 @@ import { isToday } from "@components/commercial/context/utils"
 import * as AppActions from "@context/App/AppActions"
 
 // Types
+import type { FocusSignal } from "@utils/hooks"
 import type * as AppTypes from "@context/App/types"
-import type { BenefitsGuideChat, BenefitsFiles, StagedFile, FocusSignal } from "./hooks"
+import type { BenefitsGuideChat, BenefitsFiles, StagedFile } from "./hooks"
 import type { ZoneConfig, IntakeField, IntakeKeyName, FieldSource, ContactRow } from "./utils"
 
 // Components

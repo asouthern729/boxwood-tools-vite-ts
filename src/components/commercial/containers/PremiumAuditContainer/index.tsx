@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRowFocus } from '@utils/hooks'
 import { usePremiumAuditChat, useAuditFiles, usePremiumAuditManifest } from './hooks'
 
 // Types
@@ -15,6 +16,7 @@ function PremiumAuditContainer() {
   const { data: manifest, isLoading, isError } = usePremiumAuditManifest(scope)
   const staged = useAuditFiles()
   const chat = usePremiumAuditChat(staged)
+  const focus = useRowFocus(chat.focus)
 
   return (
     <FadeIn>
@@ -30,7 +32,7 @@ function PremiumAuditContainer() {
             manifest={manifest}
             scope={scope}
             onScopeChange={setScope}
-            focus={chat.focus} />
+            focus={focus} />
         )}
         {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>

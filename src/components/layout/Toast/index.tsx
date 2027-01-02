@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { Toaster } from "sonner"
-import { toastLabeled } from "./utils"
+import { TOAST_STYLE, toastLabeled } from "./utils"
 import { useHandleToolName } from "@pages/Tool/hooks"
 
 // App-wide toasts (sonner): bottom-left, black with white Teko text, 2s. Call `toast("...")` from
@@ -14,15 +14,7 @@ function Toasts() {
         visibleToasts={1}
         toastOptions={{
           style: {
-            background: "#000",
-            color: "#fff",
-            border: "none",
-            // Tailwind rounded-sm (inline, since sonner's own radius outranks utility classes)
-            borderRadius: "0.25rem",
-            fontFamily: "var(--font-display)",
-            fontSize: "1.5rem",
-            letterSpacing: "0.025em",
-            lineHeight: 1,
+            ...TOAST_STYLE,
             width: "auto",
             whiteSpace: "nowrap",
             paddingBlock: "0.75rem 0.5rem",

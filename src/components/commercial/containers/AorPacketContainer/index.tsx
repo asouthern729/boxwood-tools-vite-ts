@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRowFocus } from '@utils/hooks'
 import { useAorPacketChat, useAorFiles, useAorPacketManifest } from './hooks'
 
 // Types
@@ -15,6 +16,7 @@ function AorPacketContainer() {
   const { data: manifest, isLoading, isError } = useAorPacketManifest(scope)
   const staged = useAorFiles()
   const chat = useAorPacketChat(staged)
+  const focus = useRowFocus(chat.focus)
 
   return (
     <FadeIn>
@@ -30,7 +32,7 @@ function AorPacketContainer() {
             manifest={manifest}
             scope={scope}
             onScopeChange={setScope}
-            focus={chat.focus} />
+            focus={focus} />
         )}
         {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>

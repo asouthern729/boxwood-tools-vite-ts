@@ -125,3 +125,33 @@ export const documentId = (entry: { id?: string, filename: string }) => entry.id
 
 export const DOC_PARAM = "doc"
 const DOC_OPENED_STATE = "docOpenedFromList"
+
+// A row for a tool's list to scroll to and highlight; n goes up each time so the same row can be asked for twice
+export type FocusSignal = { id: string, n: number } | null
+
+// Navigation state that opens a tool's page at one of its rows
+export const rowFocusState = (id: string) => ({ [ROW_FOCUS_STATE]: id })
+
+// The row to focus: whichever came last of the page's own (a chat or draft) and the one navigated to
+export const useRowFocus = (pageFocus: FocusSignal) => {
+  const { state, key } = useLocation()
+  const linkedId: string | undefined = state?.[ROW_FOCUS_STATE]
+  const [focus, setFocus] = useState<FocusSignal>(pageFocus)
+  const [lastPageFocus, setLastPageFocus] = useState(pageFocus)
+  const [lastKey, setLastKey] = useState<string | null>(null)
+
+  const focusOn = (id: string) => setFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }))
+
+  if(linkedId && key !== lastKey) {
+    setLastKey(key)
+    focusOn(linkedId)
+  }
+  if(pageFocus !== lastPageFocus) {
+    setLastPageFocus(pageFocus)
+    if(pageFocus) focusOn(pageFocus.id)
+  }
+
+  return focus
+}
+
+const ROW_FOCUS_STATE = "focusRow"

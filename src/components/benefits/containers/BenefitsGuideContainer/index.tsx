@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRowFocus } from '@utils/hooks'
 import { useBenefitsGuideChat, useBenefitsFiles, useBenefitsGuideManifest } from './hooks'
 
 // Types
@@ -15,6 +16,7 @@ function BenefitsGuideContainer() {
   const { data: manifest, isLoading, isError } = useBenefitsGuideManifest(scope)
   const staged = useBenefitsFiles()
   const chat = useBenefitsGuideChat(staged)
+  const focus = useRowFocus(chat.focus)
 
   return (
     <FadeIn>
@@ -30,7 +32,7 @@ function BenefitsGuideContainer() {
             manifest={manifest}
             scope={scope}
             onScopeChange={setScope}
-            focus={chat.focus} />
+            focus={focus} />
         )}
         {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>

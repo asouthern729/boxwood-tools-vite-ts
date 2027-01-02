@@ -16,7 +16,7 @@ const CHAT_SESSION_KEY = "boxwood_coverage_comparison_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const useCoverageComparisonManifest = (scope: AppTypes.CoverageComparisonScope, enabled = true) => useQuery({
+export const useCoverageComparisonManifest = (scope: AppTypes.CoverageComparisonScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getCoverageComparisonManifest(scope),
   enabled,

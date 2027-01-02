@@ -10,8 +10,9 @@ import { isToday } from "@components/commercial/context/utils"
 import * as AppActions from "@context/App/AppActions"
 
 // Types
+import type { FocusSignal } from "@utils/hooks"
 import type * as AppTypes from "@context/App/types"
-import type { AorPacketChat, AorFiles, StagedFile, FocusSignal } from "./hooks"
+import type { AorPacketChat, AorFiles, StagedFile } from "./hooks"
 
 // Components
 import Preview from "@components/team/utils/DocumentPreview"

@@ -16,7 +16,7 @@ const CHAT_SESSION_KEY = "boxwood_policy_check_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const usePolicyCheckManifest = (scope: AppTypes.PolicyCheckScope, enabled = true) => useQuery({
+export const usePolicyCheckManifest = (scope: AppTypes.PolicyCheckScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getPolicyCheckManifest(scope),
   enabled,

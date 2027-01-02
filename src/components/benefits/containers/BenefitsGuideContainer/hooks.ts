@@ -7,6 +7,7 @@ import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
 import { sortGuides, hasRunningGuide, clientName, intakePayload, suggestedIntake, fieldValueKeys, matchStaff, asStaffMember, EMPTY_ROW, openEnrollmentInvalid, contactsInvalid, effectiveDateForPlanYear, EMPTY_INTAKE, ZONES } from "./utils"
 
 // Types
+import type { FocusSignal } from "@utils/hooks"
 import type { QueryClient } from "@tanstack/react-query"
 import type * as AppTypes from "@context/App/types"
 import type { ChatAttachment } from "@components/team/utils/ChatInput/types"
@@ -17,7 +18,7 @@ const CHAT_SESSION_KEY = "boxwood_benefits_guide_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const useBenefitsGuideManifest = (scope: AppTypes.BenefitsGuideScope, enabled = true) => useQuery({
+export const useBenefitsGuideManifest = (scope: AppTypes.BenefitsGuideScope, enabled: boolean | (() => boolean) = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getBenefitsGuideManifest(scope),
   enabled,
@@ -275,7 +276,6 @@ export const useAnnounceReadDone = (staged: BenefitsFiles, onAnnounce: (text: st
 }
 
 // Which guide to bring into view (and open), bumped each time so the same id can be targeted twice
-export type FocusSignal = { id: string, n: number } | null
 
 export const useBenefitsGuideChat = (staged: BenefitsFiles) => {
   const queryClient = useQueryClient()
@@ -392,9 +392,13 @@ export const useHandleGuideSection = (guides: AppTypes.BenefitsGuideEntry[], ord
   // Jump to the page holding a guide the chat or a draft just touched (once it's in the list)
   const focusIndex = focusId ? sorted.findIndex((g) => g.id === focusId) : -1
   const focusPage = focusIndex >= 0 ? Math.floor(focusIndex / PAGE_SIZE) : -1
-  useEffect(() => {
-    if(focusPage >= 0) setPage(focusPage)
-  }, [focusId, focusPage])
+  const jump = focusPage >= 0 ? `${ focusId }:${ focusPage }` : null
+  const [lastJump, setLastJump] = useState<string | null>(null)
+  // Set while rendering, not in an effect, so the row is there when the list goes to scroll to it
+  if(jump !== lastJump) {
+    setLastJump(jump)
+    if(jump) setPage(focusPage)
+  }
 
   const currentPage = Math.min(page, pageCount - 1)
   const pageGuides = sorted.slice(currentPage * PAGE_SIZE, currentPage * PAGE_SIZE + PAGE_SIZE)
