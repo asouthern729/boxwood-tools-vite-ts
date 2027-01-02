@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from '@context/App/AppActions'
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
@@ -17,9 +16,10 @@ const CHAT_SESSION_KEY = "boxwood_coverage_gap_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const useCoverageGapManifest = (scope: AppTypes.CoverageGapScope) => useQuery({
+export const useCoverageGapManifest = (scope: AppTypes.CoverageGapScope, enabled = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getCoverageGapManifest(scope),
+  enabled,
   placeholderData: keepPreviousData,
   // Analyses run a few minutes in the background; keep polling until none are left running
   refetchInterval: (query) => (hasRunningAnalysis(query.state.data) ? RUNNING_POLL_MS : false),
@@ -37,9 +37,6 @@ export const useDeleteCoverageGapAnalysis = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY }),
   })
 }
-
-export const usePreviewCoverageGapFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getCoverageGapFileBlob(filename, true), [filename]))
 
 // Ids of every file any cached analysis already owns, so the drop zone can let go of them
 const cachedSourceIds = (queryClient: QueryClient) =>

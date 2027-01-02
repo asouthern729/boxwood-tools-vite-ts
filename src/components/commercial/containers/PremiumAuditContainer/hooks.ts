@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from "@context/App/AppActions"
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
@@ -17,9 +16,10 @@ const CHAT_SESSION_KEY = "boxwood_premium_audit_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const usePremiumAuditManifest = (scope: AppTypes.PremiumAuditScope) => useQuery({
+export const usePremiumAuditManifest = (scope: AppTypes.PremiumAuditScope, enabled = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getPremiumAuditManifest(scope),
+  enabled,
   placeholderData: keepPreviousData,
   // Drafts are read in the background; keep polling until none are left running
   refetchInterval: (query) => (hasRunningAudit(query.state.data) ? RUNNING_POLL_MS : false),
@@ -40,9 +40,6 @@ export const useDeletePremiumAudit = () => {
     },
   })
 }
-
-export const usePreviewPremiumAuditFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getPremiumAuditFileBlob(filename, true), [filename]))
 
 // Ids of every file any cached audit already owns, so the drop zone can let go of them
 const cachedSourceIds = (queryClient: QueryClient) =>

@@ -1,7 +1,6 @@
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useRef, useEffect } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from '@context/App/AppActions'
 import { sortSummaries } from '@components/commercial/context/utils'
@@ -28,9 +27,6 @@ export const useDeletePreRenewalRiskProfileFile = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY }),
   })
 }
-
-export const usePreviewPreRenewalRiskProfileFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getPreRenewalRiskProfileFileBlob(filename, true), [filename]))
 
 const CONFIRM_TIMEOUT_MS = 3000
 

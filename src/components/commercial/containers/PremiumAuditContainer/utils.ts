@@ -1,5 +1,6 @@
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 import { UPLOAD_FILES } from "@components/team/utils/PdfDropZone/utils"
 import { DOCUMENT_TYPE_LABELS } from "@components/commercial/containers/CoverageComparisonContainer/utils"
@@ -300,3 +301,12 @@ export const detailChanges = (before: AppTypes.PremiumAuditDetails, after: AppTy
   ...before.lines.slice(after.lines.length).map((line, i) => `Removed ${ lineLabel(line, after.lines.length + i) }`),
   ...rowChanges("Billed amounts, ", before.billed, after.billed, amountName("amount")),
 ]
+
+// Keyed by the audit, since the filename changes with each rebuild
+export const previewDocuments = (groups: AppTypes.PremiumAuditGroup[]): PreviewDocument[] =>
+  groups.flatMap((group) => group.audits).flatMap((audit) => audit.document ? [{
+    id: audit.id,
+    filename: audit.document.filename,
+    title: "Premium audit review",
+    shareName: `${ clientName(audit) } Premium Audit Review`,
+  }] : [])

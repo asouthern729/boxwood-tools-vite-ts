@@ -32,6 +32,7 @@ function CoverageGapContainer() {
             onScopeChange={setScope}
             scrollSignal={chat.scrollSignal} />
         )}
+        {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>
     </FadeIn>
   )

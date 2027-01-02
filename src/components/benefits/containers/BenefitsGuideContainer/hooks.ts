@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from "@context/App/AppActions"
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
@@ -18,9 +17,10 @@ const CHAT_SESSION_KEY = "boxwood_benefits_guide_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const useBenefitsGuideManifest = (scope: AppTypes.BenefitsGuideScope) => useQuery({
+export const useBenefitsGuideManifest = (scope: AppTypes.BenefitsGuideScope, enabled = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getBenefitsGuideManifest(scope),
+  enabled,
   placeholderData: keepPreviousData,
   // Drafts and builds run a few minutes in the background; keep polling until none are left running
   refetchInterval: (query) => (hasRunningGuide(query.state.data) ? RUNNING_POLL_MS : false),
@@ -38,9 +38,6 @@ export const useDeleteBenefitsGuide = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY }),
   })
 }
-
-export const usePreviewBenefitsGuideFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getBenefitsGuideFileBlob(filename, true), [filename]))
 
 // Ids of every file any cached guide already owns, so the drop zones can let go of them
 const cachedSourceIds = (queryClient: QueryClient) =>

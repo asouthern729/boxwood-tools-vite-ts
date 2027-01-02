@@ -1,19 +1,22 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadAorPacketFile, useDownloadAorPacketPdf, useDeleteAorPacket, usePreviewAorPacketFile, useHandleChatPanel, useHandlePacketList, useHandlePacketSection, useHandleConfirmButton, useHasUnsavedEdits, useAnnounceReadErrors, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, PACKET_ORDER_OPTIONS, clientName, filterPackets, formatTimestamp, profileSummary } from "./utils"
+import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
+import { useDownloadAorPacketFile, useDownloadAorPacketPdf, useDeleteAorPacket, useHandleChatPanel, useHandlePacketList, useHandlePacketSection, useHandleConfirmButton, useHasUnsavedEdits, useAnnounceReadErrors, announceReading, useAorPacketManifest } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, PACKET_ORDER_OPTIONS, clientName, filterPackets, formatTimestamp, profileSummary, previewDocuments, packetDocumentId, documentTitle } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
+
+// Actions
+import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
 import type { AorPacketChat, AorFiles, StagedFile, FocusSignal } from "./hooks"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import ChatHeader from "@components/team/utils/ChatHeader"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
-import PdfPreviewModal from "@components/team/utils/PdfPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import CustomerSearch from "@components/team/utils/CustomerSearch"
@@ -578,12 +581,11 @@ const Blanks = ({ blanks }: { blanks: string[] }) => {
 const DownloadRow = ({ doc }: { doc: AppTypes.AorPacketDocument }) => {
   const { mutate: downloadFile, isPending: isDownloading, error: fileError } = useDownloadAorPacketFile()
   const { mutate: downloadPdf, isPending: isDownloadingPdf, error: pdfError } = useDownloadAorPacketPdf()
-  const preview = usePreviewAorPacketFile(doc.filename)
+  const { openDocument } = useDocumentParam()
 
   // A letter is stored as Word and converted on request; an ACORD 36 is a PDF to begin with
   const isWord = doc.formats.includes("docx")
-  const title = doc.carrier && !doc.label.includes(doc.carrier) ? `${ doc.label } — ${ doc.carrier }` : doc.label
-  const PreviewModal = isWord ? DocxPreviewModal : PdfPreviewModal
+  const title = documentTitle(doc)
   const error = fileError ?? pdfError
 
   return (
@@ -593,7 +595,7 @@ const DownloadRow = ({ doc }: { doc: AppTypes.AorPacketDocument }) => {
         {error && <span className="block text-xs font-normal text-error">{error.message}</span>}
       </span>
       <div className="flex flex-wrap justify-center gap-2">
-        <PreviewButton onClick={preview.show} />
+        <PreviewButton onClick={() => openDocument(packetDocumentId(doc))} />
         {isWord && (
           <DownloadButton
             label="Word"
@@ -609,12 +611,25 @@ const DownloadRow = ({ doc }: { doc: AppTypes.AorPacketDocument }) => {
             onClick={() => (isWord ? downloadPdf : downloadFile)(doc.filename)} />
         )}
       </div>
-      <PreviewModal
-        title={title}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </div>
+  )
+}
+
+// The page's preview modal. The list starts on the viewer's own documents, so a link to a
+// colleague's is looked up among everyone's
+export const DocumentPreview = ({ manifest }: { manifest: AppTypes.AorPacketManifest }) => {
+  const documents = previewDocuments(manifest.groups)
+  const everyone = useAorPacketManifest("all", useNeedsLookup(documents))
+
+  return (
+    <Preview
+      documents={documents}
+      everyone={{
+        documents: previewDocuments(everyone.data?.groups ?? []),
+        isSearching: everyone.isPending || everyone.isFetching,
+        isError: everyone.isError,
+      }}
+      getFile={AppActions.getAorPacketFileBlob} />
   )
 }
 

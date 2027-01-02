@@ -1,5 +1,6 @@
 // Types
 import type * as AppTypes from "@context/App/types"
+import type { PreviewDocument } from "@components/team/utils/DocumentPreview/types"
 import type { OrderingOption } from "@components/team/utils/Ordering"
 import { UPLOAD_FILES } from "@components/team/utils/PdfDropZone/utils"
 import { DOCUMENT_TYPE_LABELS } from "@components/commercial/containers/CoverageComparisonContainer/utils"
@@ -67,3 +68,12 @@ export const profileSummary = (profile: NonNullable<AppTypes.CoverageGapAttachme
 
 // coverage_gap_analysis starts one; coverage_gap_results only reads one back
 export const startsAnalysis = (call: { name: string }) => call.name.endsWith("coverage_gap_analysis")
+
+// Only finished reports can be opened
+export const previewDocuments = (groups: AppTypes.CoverageGapGroup[]): PreviewDocument[] =>
+  groups.flatMap((group) => group.analyses).flatMap((analysis) => analysis.status === "done" && analysis.filename ? [{
+    id: analysis.id,
+    filename: analysis.filename,
+    title: clientName(analysis),
+    shareName: `${ clientName(analysis) } Coverage Gap Analysis`,
+  }] : [])

@@ -1,18 +1,22 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadPolicyCheckFile, useDownloadPolicyCheckPdf, useDeletePolicyCheck, usePreviewPolicyCheckFile, useHandleChatPanel, useHandleCheckList, useHandleCheckSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, ROLE_ZONES, ROLE_LABELS, DOCUMENT_TYPE_LABELS, MODE_LABELS, BANNER_CLASSES, CHECK_ORDER_OPTIONS, clientName, filterChecks, formatTimestamp, formatMoney, formatPremiumChange, profileSummary } from "./utils"
+import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
+import { useDownloadPolicyCheckFile, useDownloadPolicyCheckPdf, useDeletePolicyCheck, useHandleChatPanel, useHandleCheckList, useHandleCheckSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading, usePolicyCheckManifest } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, ROLE_ZONES, ROLE_LABELS, DOCUMENT_TYPE_LABELS, MODE_LABELS, BANNER_CLASSES, CHECK_ORDER_OPTIONS, clientName, filterChecks, formatTimestamp, formatMoney, formatPremiumChange, profileSummary, previewDocuments } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
+
+// Actions
+import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
 import type { PolicyCheckChat, PolicyCheckFiles, StagedFile } from "./hooks"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import ChatHeader from "@components/team/utils/ChatHeader"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import CustomerSearch from "@components/team/utils/CustomerSearch"
@@ -487,11 +491,11 @@ const CheckActions = ({ check }: { check: AppTypes.PolicyCheckEntry }) => {
 const ReportButtons = ({ check, filename }: { check: AppTypes.PolicyCheckEntry, filename: string }) => {
   const { mutate: downloadFile, isPending: isDownloading } = useDownloadPolicyCheckFile()
   const { mutate: downloadPdf, isPending: isDownloadingPdf, error: pdfError } = useDownloadPolicyCheckPdf()
-  const preview = usePreviewPolicyCheckFile(filename)
+  const { openDocument } = useDocumentParam()
 
   return (
     <>
-      <PreviewButton onClick={preview.show} />
+      <PreviewButton onClick={() => openDocument(check.id)} />
       <DownloadButton
         label="Word"
         title="Download as Word (.docx)"
@@ -502,11 +506,6 @@ const ReportButtons = ({ check, filename }: { check: AppTypes.PolicyCheckEntry, 
         title={pdfError?.message ?? "Download as PDF"}
         isPending={isDownloadingPdf}
         onClick={() => downloadPdf(filename)} />
-      <DocxPreviewModal
-        title={clientName(check)}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </>
   )
 }
@@ -608,6 +607,24 @@ const SourceList = ({ sources }: { sources: AppTypes.PolicyCheckEntry["sources"]
         </li>
       ))}
     </ul>
+  )
+}
+
+// The page's preview modal. The list starts on the viewer's own documents, so a link to a
+// colleague's is looked up among everyone's
+export const DocumentPreview = ({ manifest }: { manifest: AppTypes.PolicyCheckManifest }) => {
+  const documents = previewDocuments(manifest.groups)
+  const everyone = usePolicyCheckManifest("all", useNeedsLookup(documents))
+
+  return (
+    <Preview
+      documents={documents}
+      everyone={{
+        documents: previewDocuments(everyone.data?.groups ?? []),
+        isSearching: everyone.isPending || everyone.isFetching,
+        isError: everyone.isError,
+      }}
+      getFile={AppActions.getPolicyCheckFileBlob} />
   )
 }
 

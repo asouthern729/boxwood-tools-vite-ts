@@ -1,7 +1,6 @@
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useRef, useEffect } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from '@context/App/AppActions'
 import { sortSummaries } from '@components/commercial/context/utils'
@@ -32,9 +31,6 @@ export const useDeletePersonalPremiumChangeFile = (onDeleted: () => void) => {
     },
   })
 }
-
-export const usePreviewPersonalPremiumChangeFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getPersonalPremiumChangeFileBlob(filename, true), [filename]))
 
 const CONFIRM_TIMEOUT_MS = 3000
 

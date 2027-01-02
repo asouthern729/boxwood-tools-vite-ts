@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useCountedDownload } from "@components/team/utils/DownloadOdometer/hooks"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { usePreviewModal } from "@components/team/utils/PreviewModal/hooks"
 import { useChatSession } from "@utils/hooks"
 import * as AppActions from '@context/App/AppActions'
 import { PAGE_SIZE } from "@components/team/utils/Pagination/utils"
@@ -17,9 +16,10 @@ const CHAT_SESSION_KEY = "boxwood_policy_check_chat_session"
 const ATTACHMENT_POLL_MS = 4000
 const RUNNING_POLL_MS = 5000
 
-export const usePolicyCheckManifest = (scope: AppTypes.PolicyCheckScope) => useQuery({
+export const usePolicyCheckManifest = (scope: AppTypes.PolicyCheckScope, enabled = true) => useQuery({
   queryKey: [...MANIFEST_QUERY_KEY, scope],
   queryFn: () => AppActions.getPolicyCheckManifest(scope),
+  enabled,
   placeholderData: keepPreviousData,
   // Checks run 2–6 minutes in the background; keep polling until none are left running
   refetchInterval: (query) => (hasRunningCheck(query.state.data) ? RUNNING_POLL_MS : false),
@@ -37,9 +37,6 @@ export const useDeletePolicyCheck = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MANIFEST_QUERY_KEY }),
   })
 }
-
-export const usePreviewPolicyCheckFile = (filename: string) =>
-  usePreviewModal(useCallback(() => AppActions.getPolicyCheckFileBlob(filename, true), [filename]))
 
 // Ids of every file any cached check already owns, so the zones can let go of them
 const cachedSourceIds = (queryClient: QueryClient) =>

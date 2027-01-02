@@ -1,17 +1,21 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadProposalFile, useDownloadProposalPdf, useDeleteProposalFile, usePreviewProposalFile, useHandleChatPanel, useHandleProposalList, useHandleProposalSection, useHandleConfirmButton, useProposalAttachments, useAnnounceReadErrors, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, PROPOSAL_ORDER_OPTIONS, SOURCE_LABELS, filterProposals, formatTimestamp } from "./utils"
+import { useHandleChatScrolling, useDocumentParam, documentId } from "@utils/hooks"
+import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
+import { useDownloadProposalFile, useDownloadProposalPdf, useDeleteProposalFile, useHandleChatPanel, useHandleProposalList, useHandleProposalSection, useHandleConfirmButton, useProposalAttachments, useAnnounceReadErrors, announceReading, useProposalManifest } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, PROPOSAL_ORDER_OPTIONS, SOURCE_LABELS, filterProposals, formatTimestamp, previewDocuments } from "./utils"
 import { isToday, isUpdatedToday, updatedTooltip } from "@components/commercial/context/utils"
+
+// Actions
+import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import ChatHeader from "@components/team/utils/ChatHeader"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import CustomerSearch from "@components/team/utils/CustomerSearch"
@@ -300,7 +304,7 @@ const ProposalRow = ({ proposal, canDelete, rowRefs, highlighted }: ProposalRowP
   const { mutate: downloadFile, isPending: isDownloading } = useDownloadProposalFile()
   const { mutate: downloadPdf, isPending: isDownloadingPdf, error: pdfError } = useDownloadProposalPdf()
   const { mutate: deleteFile, isPending: isDeleting, error: deleteError } = useDeleteProposalFile()
-  const preview = usePreviewProposalFile(proposal.filename)
+  const { openDocument } = useDocumentParam()
 
   return (
     <li
@@ -318,7 +322,7 @@ const ProposalRow = ({ proposal, canDelete, rowRefs, highlighted }: ProposalRowP
             visible={canDelete}
             isPending={isDeleting}
             onConfirm={() => deleteFile(proposal.filename, { onSuccess: () => toastDeleted(proposal.client_name) })} />
-          <PreviewButton onClick={preview.show} />
+          <PreviewButton onClick={() => openDocument(documentId(proposal))} />
           <DownloadButton
             label="Word"
             title="Download as Word (.docx)"
@@ -334,11 +338,6 @@ const ProposalRow = ({ proposal, canDelete, rowRefs, highlighted }: ProposalRowP
           <CreatedAt proposal={proposal} />
         </div>
       </div>
-      <DocxPreviewModal
-        title={proposal.client_name}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </li>
   )
 }
@@ -351,6 +350,24 @@ const ProposalRowDetails = ({ proposal, errors }: { proposal: AppTypes.ProposalM
     {errors.map((error, i) => error && <span key={i} className="text-sm text-error">{error.message}</span>)}
   </div>
 )
+
+// The page's preview modal. The list starts on the viewer's own documents, so a link to a
+// colleague's is looked up among everyone's
+export const DocumentPreview = ({ manifest }: { manifest: AppTypes.ProposalManifest }) => {
+  const documents = previewDocuments(manifest.groups)
+  const everyone = useProposalManifest("all", useNeedsLookup(documents))
+
+  return (
+    <Preview
+      documents={documents}
+      everyone={{
+        documents: previewDocuments(everyone.data?.groups ?? []),
+        isSearching: everyone.isPending || everyone.isFetching,
+        isError: everyone.isError,
+      }}
+      getFile={AppActions.getProposalFileBlob} />
+  )
+}
 
 const PreviewButton = ({ onClick }: { onClick: () => void }) => (
   <button type="button" onClick={onClick} className="btn btn-ghost btn-sm hover:bg-secondary hover:text-white">

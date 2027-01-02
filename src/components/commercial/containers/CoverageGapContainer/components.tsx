@@ -1,18 +1,22 @@
 import { useState } from "react"
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadCoverageGapFile, useDownloadCoverageGapPdf, useDeleteCoverageGapAnalysis, usePreviewCoverageGapFile, useHandleChatPanel, useHandleAnalysisList, useHandleAnalysisSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, MAX_NOTES_LENGTH, ANALYSIS_ORDER_OPTIONS, clientName, filterAnalyses, formatTimestamp, countsSummary, profileSummary } from "./utils"
+import { useHandleChatScrolling, useDocumentParam } from "@utils/hooks"
+import { useNeedsLookup } from "@components/team/utils/DocumentPreview/hooks"
+import { useDownloadCoverageGapFile, useDownloadCoverageGapPdf, useDeleteCoverageGapAnalysis, useHandleChatPanel, useHandleAnalysisList, useHandleAnalysisSection, useHandleConfirmButton, useAnnounceReadErrors, announceReading, useCoverageGapManifest } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, ACCEPTED_FILES, MAX_NOTES_LENGTH, ANALYSIS_ORDER_OPTIONS, clientName, filterAnalyses, formatTimestamp, countsSummary, profileSummary, previewDocuments } from "./utils"
 import { isToday } from "@components/commercial/context/utils"
+
+// Actions
+import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
 import type { CoverageGapChat, GapFiles, StagedFile } from "./hooks"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import ChatHeader from "@components/team/utils/ChatHeader"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
-import DocxPreviewModal from "@components/team/utils/DocxPreviewModal"
 import ChatMessageText from "@components/team/utils/ChatMessageText"
 import Ordering from "@components/team/utils/Ordering"
 import CustomerSearch from "@components/team/utils/CustomerSearch"
@@ -468,11 +472,11 @@ const AnalysisActions = ({ analysis }: { analysis: AppTypes.CoverageGapEntry }) 
 const ReportButtons = ({ analysis, filename }: { analysis: AppTypes.CoverageGapEntry, filename: string }) => {
   const { mutate: downloadFile, isPending: isDownloading } = useDownloadCoverageGapFile()
   const { mutate: downloadPdf, isPending: isDownloadingPdf, error: pdfError } = useDownloadCoverageGapPdf()
-  const preview = usePreviewCoverageGapFile(filename)
+  const { openDocument } = useDocumentParam()
 
   return (
     <>
-      <PreviewButton onClick={preview.show} />
+      <PreviewButton onClick={() => openDocument(analysis.id)} />
       <DownloadButton
         label="Word"
         title="Download as Word (.docx)"
@@ -483,11 +487,6 @@ const ReportButtons = ({ analysis, filename }: { analysis: AppTypes.CoverageGapE
         title={pdfError?.message ?? "Download as PDF"}
         isPending={isDownloadingPdf}
         onClick={() => downloadPdf(filename)} />
-      <DocxPreviewModal
-        title={clientName(analysis)}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob} />
     </>
   )
 }
@@ -556,6 +555,24 @@ const SourceList = ({ sources }: { sources: AppTypes.CoverageGapEntry["sources"]
         </li>
       ))}
     </ul>
+  )
+}
+
+// The page's preview modal. The list starts on the viewer's own documents, so a link to a
+// colleague's is looked up among everyone's
+export const DocumentPreview = ({ manifest }: { manifest: AppTypes.CoverageGapManifest }) => {
+  const documents = previewDocuments(manifest.groups)
+  const everyone = useCoverageGapManifest("all", useNeedsLookup(documents))
+
+  return (
+    <Preview
+      documents={documents}
+      everyone={{
+        documents: previewDocuments(everyone.data?.groups ?? []),
+        isSearching: everyone.isPending || everyone.isFetching,
+        isError: everyone.isError,
+      }}
+      getFile={AppActions.getCoverageGapFileBlob} />
   )
 }
 

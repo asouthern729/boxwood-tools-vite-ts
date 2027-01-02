@@ -32,6 +32,7 @@ function BenefitsGuideContainer() {
             onScopeChange={setScope}
             focus={chat.focus} />
         )}
+        {manifest && <Components.DocumentPreview manifest={manifest} />}
       </div>
     </FadeIn>
   )

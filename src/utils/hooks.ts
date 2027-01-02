@@ -101,7 +101,7 @@ export const useDocumentParam = () => {
 
 // Closes a ?doc= that names no document on this page (deleted, or a stale link) and says so,
 // rather than leaving the page silently without a preview.
-export const useMissingDocumentNotice = (docId: string | null, found: boolean, closeDocument: () => void) => {
+export const useMissingDocumentNotice = (docId: string | null, found: boolean, closeDocument: () => void, notice = "That document is no longer available.") => {
   const [message, setMessage] = useState<string | null>(null)
   // Latest closeDocument without making it a dependency: it changes every render, and re-running
   // before the URL updates could close twice (stepping back two history entries).
@@ -112,9 +112,9 @@ export const useMissingDocumentNotice = (docId: string | null, found: boolean, c
     if(!docId) return
     if(found) return setMessage(null)
 
-    setMessage("That document is no longer available.")
+    setMessage(notice)
     closeRef.current()
-  }, [docId, found])
+  }, [docId, found, notice])
 
   return message
 }

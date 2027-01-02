@@ -1,7 +1,10 @@
 import trashIcon from "@assets/icons/trash/trash.svg"
-import { useHandleChatScrolling } from "@utils/hooks"
-import { useDownloadPersonalPremiumChangeFile, useDeletePersonalPremiumChangeFile, usePreviewPersonalPremiumChangeFile, useHandleChatPanel, useHandleCsrGroupList, useHandleCsrSection, useHandleConfirmButton, useCopyForAms } from "./hooks"
-import { AVAILABLE_MCP_TOOLS, formatTimestamp, extractPremiumChangeTable, formatCurrency, formatPercentChange } from "./utils"
+import { useHandleChatScrolling, useDocumentParam, documentId } from "@utils/hooks"
+import { useDownloadPersonalPremiumChangeFile, useDeletePersonalPremiumChangeFile, useHandleChatPanel, useHandleCsrGroupList, useHandleCsrSection, useHandleConfirmButton, useCopyForAms } from "./hooks"
+import { AVAILABLE_MCP_TOOLS, formatTimestamp, extractPremiumChangeTable, formatCurrency, formatPercentChange, previewDocuments } from "./utils"
+
+// Actions
+import * as AppActions from "@context/App/AppActions"
 
 // Types
 import type * as AppTypes from "@context/App/types"
@@ -10,6 +13,7 @@ import type { WorkBook } from "xlsx"
 import type { PremiumChangeRow } from "./utils"
 
 // Components
+import Preview from "@components/team/utils/DocumentPreview"
 import { usePersonalCtx } from "@components/personal/context/hooks"
 import { SUMMARY_ORDER_OPTIONS, filterPastRenewals, filterRenewalMonth, formatRenewalMonth, csrOptions, filterCsr, isToday, collectCreatedToday, collectSearchMatches } from "@components/commercial/context/utils"
 import ClaudeDisclaimer from "@components/team/utils/ClaudeDisclaimer"
@@ -23,7 +27,6 @@ import CustomerSearch from "@components/team/utils/CustomerSearch"
 import Pagination from "@components/team/utils/Pagination"
 import { toastDeleted } from "@components/layout/Toast/utils"
 import DownloadOdometer from "@components/team/utils/DownloadOdometer"
-import XlsxPreviewModal from "@components/team/utils/XlsxPreviewModal"
 import SendButton from "@components/team/utils/SendButton"
 import NewChatButton from "@components/team/utils/NewChatButton"
 import ChatInput from "@components/team/utils/ChatInput"
@@ -325,7 +328,7 @@ type SummaryRowProps = {
 const SummaryRow = ({ summary, rowRefs, highlighted, onDeleted }: SummaryRowProps) => {
   const { mutate: downloadFile, isPending: isDownloading } = useDownloadPersonalPremiumChangeFile()
   const { mutate: deleteFile, isPending: isDeleting, error: deleteError } = useDeletePersonalPremiumChangeFile(() => onDeleted(summary.client_name))
-  const preview = usePreviewPersonalPremiumChangeFile(summary.filename)
+  const { openDocument } = useDocumentParam()
 
   return (
     <li
@@ -343,7 +346,7 @@ const SummaryRow = ({ summary, rowRefs, highlighted, onDeleted }: SummaryRowProp
             isPending={isDeleting}
             onConfirm={() => deleteFile(summary.filename)} />
           <CopyForAmsButton note={summary.note} />
-          <PreviewButton onClick={preview.show} />
+          <PreviewButton onClick={() => openDocument(documentId(summary))} />
           <DownloadButton
             isPending={isDownloading}
             onClick={() => downloadFile(summary.filename)} />
@@ -352,14 +355,6 @@ const SummaryRow = ({ summary, rowRefs, highlighted, onDeleted }: SummaryRowProp
           <CreatedAt generatedAt={summary.generated_at} />
         </div>
       </div>
-      <XlsxPreviewModal
-        title={summary.client_name}
-        open={preview.open}
-        onClose={preview.hide}
-        fetchBlob={preview.fetchBlob}
-        reloadKey={preview.reloadKey}>
-        {(workbook) => <PremiumChangeTableView workbook={workbook} term={summary.term} />}
-      </XlsxPreviewModal>
     </li>
   )
 }
@@ -371,6 +366,14 @@ const SummaryRowDetails = ({ summary, error }: { summary: AppTypes.PersonalPremi
     <span className="text-sm text-base-content/60">{summary.polnos}</span>
     {error && <span className="text-sm text-error">{error.message}</span>}
   </div>
+)
+
+export const DocumentPreview = ({ groups }: { groups: AppTypes.PersonalPremiumChangeCsrGroup[] }) => (
+  <Preview
+    documents={previewDocuments(groups)}
+    getFile={AppActions.getPersonalPremiumChangeFileBlob}>
+      {(workbook, { term }) => <PremiumChangeTableView workbook={workbook} term={term} />}
+  </Preview>
 )
 
 const PreviewButton = ({ onClick }: { onClick: () => void }) => (
